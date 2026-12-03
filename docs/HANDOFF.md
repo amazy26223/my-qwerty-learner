@@ -81,24 +81,31 @@
 
 ### 3.5 手机端（点按背词，2026-12-03）
 
-| 文件                                | 作用                                                                                    |
-| ----------------------------------- | --------------------------------------------------------------------------------------- |
-| `src/pages/M/**`                    | 手机端点按背词页 `/m`：首页（今日/连续天/词典/模式）→ 练习（字母块拼词 / 四选一）→ 结算 |
-| `src/utils/mobile/round.ts`         | **纯函数**：拼词题（字母打乱 + 2 个元音干扰）、四选一（同词性干扰项）、整轮生成         |
-| `src/utils/mobile/dict.ts`          | 词库加载（复用 `wordListFetcher`，内存缓存，处理 Pages 子路径）                         |
-| `src/utils/mobile/progress.ts`      | 本地进度（localStorage：今日词数/正确率/连续天数），数值有归一化防 NaN                  |
-| `src/utils/mobile/serviceWorker.ts` | 生产环境注册 `sw.js`（离线 + 可安装）                                                   |
-| `public/sw.js`                      | 缓存策略：导航 network-first，静态资源 cache-first，词典/音效 stale-while-revalidate    |
-| `public/manifest.json`              | 补了 `id/scope/orientation` + `shortcuts`（长按图标直达「手机背词」）                   |
-| `index.html`                        | viewport 加 `viewport-fit=cover`（刘海屏安全区）                                        |
-| `src/index.tsx`                     | 路由：`/m` 手机和桌面都可访问；手机端 `/*` 默认跳 `/m`；原宣传页保留在 `/mobile`        |
+| 文件                                   | 作用                                                                                                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/pages/M/**`                       | 手机端点按背词页 `/m`：首页（今日/连续天/词典/模式）→ 练习（字母块拼词 / 四选一）→ 结算                                                              |
+| `src/utils/mobile/round.ts`            | **纯函数**：拼词题（字母打乱 + 2 个元音干扰）、四选一（同词性干扰项）、整轮生成                                                                      |
+| `src/utils/mobile/dict.ts`             | 词库加载（复用 `wordListFetcher`，内存缓存，处理 Pages 子路径）                                                                                      |
+| `src/utils/mobile/progress.ts`         | 本地进度（localStorage：今日词数/正确率/连续天数），数值有归一化防 NaN                                                                               |
+| `src/utils/mobile/queue.ts`            | **纯函数**选词：错词池（错误次数 0.6 + 最近错误 0.4 排名）、到期池（手机答错 1 天 / 答对 3 天 / 桌面错过 2 天）、新词池；配额 60/30/10，不足互相补齐 |
+| `src/utils/mobile/session.ts`          | 组一轮真实数据：词库 + `wordRecords` 错词 + `mobileReviews` → 队列 → 题目；`previewReviewPools` 给首页显示池子                                       |
+| `src/utils/mobile/store.ts`            | 读写 `mobileReviews`（答题记录）与错词记录；**不写** `wordRecords`（避免污染桌面 WPM 统计）                                                          |
+| `src/utils/mobile/sync.ts`             | 手机同步薄封装：复用桌面 `syncNow('auto')`、同一份 `cloudSyncConfig`、同一个 `data.gz`                                                               |
+| `src/utils/mobile/syllable.ts`         | 音节切分纯函数（对 CET-6 全词库校验过拼回一致性；**暂未接入 UI**，留给"音节块"模式）                                                                 |
+| `src/pages/M/components/SyncPanel.tsx` | 首页「☁️ 数据同步」折叠卡片（Owner/仓库/路径/Token/自动同步/立即同步）                                                                               |
+| `src/utils/mobile/serviceWorker.ts`    | 生产环境注册 `sw.js`（离线 + 可安装）                                                                                                                |
+| `public/sw.js`                         | 缓存策略：导航 network-first，静态资源 cache-first，词典/音效 stale-while-revalidate                                                                 |
+| `public/manifest.json`                 | 补了 `id/scope/orientation` + `shortcuts`（长按图标直达「手机背词」）                                                                                |
+| `index.html`                           | viewport 加 `viewport-fit=cover`（刘海屏安全区）                                                                                                     |
+| `src/index.tsx`                        | 路由：`/m` 手机和桌面都可访问；手机端 `/*` 默认跳 `/m`；原宣传页保留在 `/mobile`                                                                     |
 
 注意：
 
-1. **本轮还没接真实数据**：题目是从词库随机抽 12 个词，进度只存 localStorage；接数据是下一步（DB v5 新增 `mobileReviews` + `merge.ts` 自然键 + 读写同一个 `data.gz`），方案见交接记录。
-2. Service Worker **只在生产构建注册**（开发环境注册会缓存住 vite 模块）；改 `public/sw.js` 时把 `VERSION` 加一位，`activate` 会清旧缓存。
-3. 手机端页面**不要用 `<input>`/`<textarea>`**（会弹键盘），全部点按；按钮 ≥48px、底部留 `safe-area-inset-bottom`。
-4. 验证方式：本机 Chrome 用 Playwright（`channel: 'chrome'`，390x844 触屏）跑一轮 + 断网重载，临时脚本不进仓库。
+1. **已接真实数据（2026-12-04）**：题目来自「桌面错词（云同步拉下来）+ 手机到期复习 + 新词」三段队列；答题写入 `mobileReviews`（DB v5），随云同步按 `word|dict|timeStamp` 自然键并集回电脑。手机上在「数据同步」卡片填一次 Token 即可，与电脑共用同一个 `cloudSyncConfig` 和 `data.gz`。
+2. **已掌握判定**：手机端最近连续 3 次答对且都晚于最后一次错误 → 移出错词池，按 3 天间隔进到期池；桌面错词超过 2 天也会转进到期池（错词池只保留近 2 天的错词，避免一轮全是老错词）。
+3. Service Worker **只在生产构建注册**（开发环境会缓存住 vite 模块）；改 `public/sw.js` 时把 `VERSION` 加一位，`activate` 会清旧缓存。
+4. 手机端页面**不要用 `<input>`/`<textarea>`**（同步设置卡片里那几个输入框除外）：会弹键盘，全部点按；按钮 ≥48px、底部留 `safe-area-inset-bottom`。
+5. 验证方式：本机 Chrome 用 Playwright（`channel: 'chrome'`，390x844 触屏）跑一轮 + 断网重载 + 灌错词验证队列，临时脚本不进仓库。
 
 ## 4. 云同步机制要点（修改前必读，这些坑都踩过）
 

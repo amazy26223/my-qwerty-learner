@@ -3,13 +3,15 @@ import type { AnswerFeedback, RoundResult } from '../types'
 import ChoiceQuestionView from './ChoiceQuestionView'
 import SpellQuestionView from './SpellQuestionView'
 import type { Word } from '@/typings'
-import { recordAnswerResult } from '@/utils/mobile'
+import { recordAnswerResult, saveMobileReview } from '@/utils/mobile'
 import type { MobileQuestion } from '@/utils/mobile'
 import { X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 type Props = {
   questions: MobileQuestion[]
+  /** 本轮用的词典 id，写入 mobileReviews 时带上 */
+  dictId: string
   onExit: () => void
   onFinish: (result: RoundResult) => void
 }
@@ -18,7 +20,7 @@ type Props = {
 const CORRECT_DELAY_MS = 650
 const WRONG_DELAY_MS = 1200
 
-export default function PracticeScreen({ questions, onExit, onFinish }: Props) {
+export default function PracticeScreen({ questions, dictId, onExit, onFinish }: Props) {
   const [index, setIndex] = useState(0)
   const [feedback, setFeedback] = useState<AnswerFeedback>(null)
 
@@ -26,6 +28,8 @@ export default function PracticeScreen({ questions, onExit, onFinish }: Props) {
   const startedAtRef = useRef(Date.now())
   const answeredRef = useRef(false)
   const finishedRef = useRef(false)
+  /** 每题开始时间，用于 elapsedMs */
+  const questionStartedAtRef = useRef(Date.now())
 
   const { play, stop } = usePronunciation()
 
@@ -40,12 +44,21 @@ export default function PracticeScreen({ questions, onExit, onFinish }: Props) {
   }, [index, stop])
 
   const handleAnswer = useCallback(
-    (correct: boolean, word: Word) => {
+    (correct: boolean, word: Word, wrongLetters?: { expected: string; actual: string }[]) => {
       // 同一题只记录一次；子组件连点 / 反馈动画期间重复触发都在这里挡住
       if (answeredRef.current) return
       answeredRef.current = true
 
       recordAnswerResult(correct)
+      // 落到 IndexedDB（mobileReviews 表），随云同步并集带回电脑
+      void saveMobileReview({
+        word: word.name,
+        dict: dictId,
+        mode: question.mode,
+        correct,
+        wrongLetters: wrongLetters ?? [],
+        elapsedMs: Date.now() - questionStartedAtRef.current,
+      })
 
       if (correct) {
         navigator.vibrate?.(10)
@@ -58,7 +71,7 @@ export default function PracticeScreen({ questions, onExit, onFinish }: Props) {
 
       setFeedback(correct ? 'correct' : 'wrong')
     },
-    [play],
+    [dictId, play, question],
   )
 
   /**
@@ -82,6 +95,7 @@ export default function PracticeScreen({ questions, onExit, onFinish }: Props) {
           return
         }
 
+        questionStartedAtRef.current = Date.now()
         setIndex((value) => value + 1)
         setFeedback(null)
         answeredRef.current = false

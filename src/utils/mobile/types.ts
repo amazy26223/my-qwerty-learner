@@ -3,6 +3,25 @@ import type { Word } from '@/typings'
 /** 手机端复习的两种点按模式 */
 export type MobileMode = 'spell' | 'choice'
 
+/**
+ * 手机上的一次答题记录（写入 RecordDB v5 的 mobileReviews 表）
+ * 与桌面的 wordRecords 分开存，避免污染桌面端的 WPM/正确率统计；
+ * 云同步按 `merge.ts` 里的自然键（word|dict|timeStamp）做并集，不覆盖不丢。
+ */
+export interface IMobileReview {
+  id?: number
+  word: string
+  dict: string
+  /** unix 秒 */
+  timeStamp: number
+  mode: MobileMode
+  result: 'correct' | 'wrong'
+  /** 拼词模式点错时的「该点哪个 / 实际点了哪个」 */
+  wrongLetters: { expected: string; actual: string }[]
+  /** 本题耗时（毫秒） */
+  elapsedMs: number
+}
+
 /** 手机端可选的词典 */
 export type MobileDictId = 'cet4' | 'cet6'
 

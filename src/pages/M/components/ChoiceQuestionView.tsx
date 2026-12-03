@@ -8,7 +8,7 @@ type Props = {
   question: ChoiceQuestion
   feedback: AnswerFeedback
   onSpeak: (word: string) => void
-  onAnswer: (correct: boolean, word: Word) => void
+  onAnswer: (correct: boolean, word: Word, wrongLetters?: { expected: string; actual: string }[]) => void
 }
 
 /** 四选一：看英文单词选中文释义；选错时错项标红、正确项标绿 */

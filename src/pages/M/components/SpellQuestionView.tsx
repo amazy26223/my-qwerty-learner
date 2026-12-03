@@ -10,7 +10,7 @@ type Props = {
   question: SpellQuestion
   feedback: AnswerFeedback
   onSpeak: (word: string) => void
-  onAnswer: (correct: boolean, word: Word) => void
+  onAnswer: (correct: boolean, word: Word, wrongLetters?: { expected: string; actual: string }[]) => void
 }
 
 type PlacedLetter = {
@@ -45,9 +45,15 @@ export default function SpellQuestionView({ question, feedback, onSpeak, onAnswe
 
     // 槽位填满 = 自动判题
     if (next.length === question.answer.length) {
+      // 把点错的字母对一起抛给上层：桌面端热图 & 手机端"错因陷阱"都要用
+      const wrongLetters = next
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => item.wrong)
+        .map(({ item, index }) => ({ expected: question.answer[index], actual: item.char }))
       onAnswer(
         next.every((item) => !item.wrong),
         question.word,
+        wrongLetters,
       )
     }
   }

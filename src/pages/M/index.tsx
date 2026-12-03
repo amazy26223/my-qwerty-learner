@@ -1,17 +1,31 @@
 import HomeScreen from './components/HomeScreen'
 import PracticeScreen from './components/PracticeScreen'
 import ResultScreen from './components/ResultScreen'
+import SyncPanel from './components/SyncPanel'
 import type { MobileScreen, RoundResult } from './types'
-import { MOBILE_DICTS, MOBILE_ROUND_SIZE, prepareRound, recordRoundFinished } from '@/utils/mobile'
-import type { MobileDictId, MobileMode, MobileQuestion } from '@/utils/mobile'
-import { useCallback, useRef, useState } from 'react'
+import type { CloudSyncConfig } from '@/utils/cloud-sync'
+import {
+  MOBILE_DICTS,
+  MOBILE_ROUND_SIZE,
+  getMobileSyncStatus,
+  loadMobileSyncConfig,
+  prepareReviewRound,
+  previewReviewPools,
+  recordRoundFinished,
+  saveMobileSyncConfig,
+  syncMobileData,
+} from '@/utils/mobile'
+import type { MobileDictId, MobileMode, MobileQuestion, MobileSyncStatus, QueueBreakdown } from '@/utils/mobile'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /**
  * 手机端点按背词页（/m）
  *
- * 单页三态：home → practice → result，用 useState 切，不拆路由。
- * 练习数据全部来自 @/utils/mobile，这里只负责编排与本地交互状态。
+ * 单页三态：home → practice → result。
+ * 题目来自真实数据：桌面端 wordRecords（云同步拉下来的错词）+ 手机 mobileReviews（到期/已掌握）。
  */
+type Pools = QueueBreakdown & { total: number }
+
 export default function MobilePracticePage() {
   const [screen, setScreen] = useState<MobileScreen>('home')
   const [dictId, setDictId] = useState<MobileDictId>('cet6')
@@ -20,9 +34,29 @@ export default function MobilePracticePage() {
   const [result, setResult] = useState<RoundResult | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [pools, setPools] = useState<Pools | null>(null)
+
+  // 云同步状态（手机和电脑共用同一份配置）
+  const [syncConfig, setSyncConfig] = useState<CloudSyncConfig>(() => loadMobileSyncConfig())
+  const [syncStatus, setSyncStatus] = useState<MobileSyncStatus>(() => getMobileSyncStatus())
+  const [syncBusy, setSyncBusy] = useState(false)
+  const [syncMessage, setSyncMessage] = useState<string | null>(null)
 
   // 防止连点「开始/重试」时旧请求后到，把新状态覆盖掉
   const requestRef = useRef(0)
+
+  const refreshPools = useCallback(async () => {
+    try {
+      const next = await previewReviewPools(dictId)
+      setPools(next)
+    } catch {
+      setPools(null)
+    }
+  }, [dictId])
+
+  useEffect(() => {
+    void refreshPools()
+  }, [refreshPools])
 
   const startRound = useCallback(async () => {
     const requestId = requestRef.current + 1
@@ -32,15 +66,15 @@ export default function MobilePracticePage() {
     setError(null)
 
     try {
-      const { questions: nextQuestions } = await prepareRound(dictId, mode)
+      const round = await prepareReviewRound(dictId, mode, MOBILE_ROUND_SIZE)
       if (requestId !== requestRef.current) return
 
-      if (nextQuestions.length === 0) {
-        setError('词库里暂时没有可用的单词，请稍后重试')
+      if (round.empty || round.questions.length === 0) {
+        setError('这个词典暂时没有可练的词，换个词典或先同步数据试试')
         return
       }
 
-      setQuestions(nextQuestions)
+      setQuestions(round.questions)
       setResult(null)
       setScreen('practice')
     } catch {
@@ -50,19 +84,55 @@ export default function MobilePracticePage() {
     }
   }, [dictId, mode])
 
-  /** 练习页结算：记录一次「本轮完成」并进入结果页 */
-  const handleFinish = useCallback((nextResult: RoundResult) => {
-    setResult(nextResult)
-    setScreen('result')
-    // 放在状态切换处而不是 ResultScreen 的 effect 里：
-    // React 18 StrictMode 会重复执行 mount effect，会让轮次被记两次。
-    recordRoundFinished()
-  }, [])
+  /** 练习结算：记一轮完成 → 结果页；若开了自动同步，后台推一次 */
+  const handleFinish = useCallback(
+    (nextResult: RoundResult) => {
+      setResult(nextResult)
+      setScreen('result')
+      // 放在状态切换处而不是 ResultScreen 的 effect 里：StrictMode 会重复执行 mount effect
+      recordRoundFinished()
+      void refreshPools()
+
+      const config = loadMobileSyncConfig()
+      if (config.enabled && config.autoUpload) {
+        setSyncBusy(true)
+        syncMobileData()
+          .then((syncResult) => setSyncMessage(syncResult.message))
+          .finally(() => {
+            setSyncStatus(getMobileSyncStatus())
+            setSyncBusy(false)
+          })
+      }
+    },
+    [refreshPools],
+  )
 
   const goHome = useCallback(() => {
     setScreen('home')
     setError(null)
+    void refreshPools()
+  }, [refreshPools])
+
+  const handleSaveSyncConfig = useCallback((next: CloudSyncConfig) => {
+    saveMobileSyncConfig(next)
+    setSyncConfig(next)
+    setSyncStatus(getMobileSyncStatus())
+    setSyncMessage('配置已保存')
   }, [])
+
+  const handleSyncNow = useCallback(() => {
+    setSyncBusy(true)
+    setSyncMessage(null)
+    syncMobileData()
+      .then((syncResult) => {
+        setSyncMessage(syncResult.message)
+        setSyncStatus(getMobileSyncStatus())
+        if (syncResult.dataChanged) void refreshPools()
+        // 重新读一次配置：同步过程中开关等字段可能被写回
+        setSyncConfig(loadMobileSyncConfig())
+      })
+      .finally(() => setSyncBusy(false))
+  }, [refreshPools])
 
   const handleSelectDict = useCallback((id: MobileDictId) => {
     setDictId(id)
@@ -85,6 +155,17 @@ export default function MobilePracticePage() {
           loading={loading}
           error={error}
           roundSize={MOBILE_ROUND_SIZE}
+          pools={pools ?? undefined}
+          syncPanel={
+            <SyncPanel
+              config={syncConfig}
+              lastSyncedAt={syncStatus.lastSyncedAt}
+              busy={syncBusy}
+              message={syncMessage}
+              onSave={handleSaveSyncConfig}
+              onSyncNow={handleSyncNow}
+            />
+          }
           onSelectDict={handleSelectDict}
           onSelectMode={handleSelectMode}
           onStart={() => {
@@ -93,7 +174,9 @@ export default function MobilePracticePage() {
         />
       )}
 
-      {screen === 'practice' && questions.length > 0 && <PracticeScreen questions={questions} onExit={goHome} onFinish={handleFinish} />}
+      {screen === 'practice' && questions.length > 0 && (
+        <PracticeScreen questions={questions} dictId={dictId} onExit={goHome} onFinish={handleFinish} />
+      )}
 
       {screen === 'result' && result && (
         <ResultScreen

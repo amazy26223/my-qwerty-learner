@@ -21,6 +21,11 @@ export * from './types'
 export { getMobileDictMeta, loadMobileDict, MOBILE_DICTS } from './dict'
 export { buildChoiceQuestion, buildRound, buildSpellQuestion, lettersOf, pickRandomWords, shuffle } from './round'
 export { accuracyOf, loadMobileProgress, recordAnswerResult, recordRoundFinished, todayKey } from './progress'
+export { loadMobileReviews, loadWrongWordRecords, saveMobileReview } from './store'
+export { getMobileSyncStatus, loadMobileSyncConfig, saveMobileSyncConfig, syncMobileData } from './sync'
+export type { MobileSyncResult, MobileSyncStatus } from './sync'
+export { prepareReviewRound, previewReviewPools } from './session'
+export type { QueueBreakdown, ReviewRound } from './session'
 export type { MobileDailyProgress, MobileProgress } from './progress'
 
 /** 一轮题目的词数 */

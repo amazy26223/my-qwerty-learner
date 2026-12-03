@@ -225,6 +225,40 @@ check(
 )
 check('会话行 id 连续且无重复', sessions8.map((row) => row.id).join(',') === '1,2,3')
 
+console.log('场景 9: 手机答题记录 (mobileReviews) 按 词+词典+时间戳 并集')
+
+const localExport9 = makeExport(5, {
+  wordRecords: [],
+  chapterRecords: [],
+  reviewRecords: [],
+  mobileReviews: [
+    { word: 'alpha', dict: 'cet6', timeStamp: 1000, mode: 'spell', result: 'wrong', wrongLetters: [{ expected: 'e', actual: 'i' }], elapsedMs: 1200 },
+    { word: 'beta', dict: 'cet6', timeStamp: 2000, mode: 'choice', result: 'correct', wrongLetters: [], elapsedMs: 900 },
+  ],
+})
+const remoteExport9 = makeExport(5, {
+  wordRecords: [],
+  chapterRecords: [],
+  reviewRecords: [],
+  mobileReviews: [
+    // 同一台设备同步传播回来的同一条记录（时间戳相同 → 自然键相同，只保留一份）
+    { word: 'alpha', dict: 'cet6', timeStamp: 1000, mode: 'spell', result: 'wrong', wrongLetters: [{ expected: 'e', actual: 'i' }], elapsedMs: 1200 },
+    // 另一台设备产生的记录
+    { word: 'gamma', dict: 'cet6', timeStamp: 3000, mode: 'spell', result: 'correct', wrongLetters: [], elapsedMs: 1500 },
+  ],
+})
+const reviews9 = rowsOf(mergeDexieExports(localExport9, remoteExport9), 'mobileReviews')
+check('并集后 3 条 (同自然键去重)', reviews9.length === 3, `实际 ${reviews9.length}`)
+check(
+  '双端都有的答题记录只留一条',
+  reviews9.filter((row) => row.word === 'alpha').length === 1,
+)
+check(
+  '另一台设备的记录被保留',
+  reviews9.some((row) => row.word === 'gamma'),
+)
+check('答题记录 id 连续', reviews9.map((row) => row.id).join(',') === '1,2,3')
+
 console.log('')
 
 if (failures > 0) {

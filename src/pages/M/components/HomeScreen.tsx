@@ -1,7 +1,9 @@
 import { MODE_OPTIONS } from '../constants'
 import { MOBILE_DICTS, accuracyOf, loadMobileProgress } from '@/utils/mobile'
 import type { MobileDictId, MobileMode, MobileProgress } from '@/utils/mobile'
+import type { QueueBreakdown } from '@/utils/mobile'
 import { BookOpenCheck, Check, ChevronRight } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -11,13 +13,28 @@ type Props = {
   loading: boolean
   error: string | null
   roundSize: number
+  /** 当前词库里「错词 / 到期 / 新词」的池子大小（同步来的真实数据） */
+  pools?: QueueBreakdown & { total: number }
+  /** 数据同步卡片（由页面注入，保持本组件纯展示） */
+  syncPanel?: ReactNode
   onSelectDict: (id: MobileDictId) => void
   onSelectMode: (mode: MobileMode) => void
   onStart: () => void
 }
 
 /** 首页：今日数据 + 词典/模式选择 + 开始按钮 */
-export default function HomeScreen({ dictId, mode, loading, error, roundSize, onSelectDict, onSelectMode, onStart }: Props) {
+export default function HomeScreen({
+  dictId,
+  mode,
+  loading,
+  error,
+  roundSize,
+  pools,
+  syncPanel,
+  onSelectDict,
+  onSelectMode,
+  onStart,
+}: Props) {
   // 每次回到首页都会重新挂载，这里读到的就是最新进度
   const [progress] = useState<MobileProgress>(() => loadMobileProgress())
   const { daily } = progress
@@ -64,6 +81,17 @@ export default function HomeScreen({ dictId, mode, loading, error, roundSize, on
           </div>
         </div>
       </section>
+
+      {pools && pools.total > 0 && (
+        <div className="mt-3 flex items-center justify-between rounded-2xl border border-gray-200 bg-white px-4 py-2.5 text-xs text-gray-500 dark:border-gray-700 dark:bg-gray-800/60 dark:text-gray-400">
+          <span>
+            复习池：错词 <b className="text-rose-500 dark:text-rose-400">{pools.wrong}</b> · 到期{' '}
+            <b className="text-amber-500 dark:text-amber-400">{pools.due}</b> · 新词{' '}
+            <b className="text-indigo-500 dark:text-indigo-400">{pools.new}</b>
+          </span>
+          <span className="tabular-nums">{pools.total} 词可练</span>
+        </div>
+      )}
 
       <section className="mt-7" aria-labelledby="mobile-dict-title">
         <h2 id="mobile-dict-title" className="text-sm font-semibold text-gray-500 dark:text-gray-400">
@@ -145,6 +173,8 @@ export default function HomeScreen({ dictId, mode, loading, error, roundSize, on
           })}
         </div>
       </section>
+
+      {syncPanel && <div className="pb-4 pt-7">{syncPanel}</div>}
 
       <div className="mt-auto pb-6 pt-8">
         {error && (

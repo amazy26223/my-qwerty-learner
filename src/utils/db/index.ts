@@ -4,6 +4,7 @@ import { TypingContext, TypingStateActionType } from '@/pages/Typing/store'
 import type { TypingState } from '@/pages/Typing/store/type'
 import { currentChapterAtom, currentDictIdAtom, isReviewModeAtom } from '@/store'
 import type { IPracticeSession } from '@/utils/practice/types'
+import type { IMobileReview } from '@/utils/mobile/types'
 import type { Table } from 'dexie'
 import Dexie from 'dexie'
 import { useAtomValue } from 'jotai'
@@ -15,6 +16,8 @@ class RecordDB extends Dexie {
   reviewRecords!: Table<IReviewRecord, number>
   /** 学习会话（一次连续练习一条），见 src/utils/practice */
   practiceSessions!: Table<IPracticeSession, number>
+  /** 手机点按背词的答题记录，见 src/utils/mobile */
+  mobileReviews!: Table<IMobileReview, number>
 
   revisionDictRecords!: Table<IRevisionDictRecord, number>
   revisionWordRecords!: Table<IWordRecord, number>
@@ -40,6 +43,14 @@ class RecordDB extends Dexie {
       chapterRecords: '++id,timeStamp,dict,chapter,time,[dict+chapter]',
       reviewRecords: '++id,dict,createTime,isFinished',
       practiceSessions: '++id,startTime,endTime,endedBy',
+    })
+    // v5: 手机端点按背词的答题记录（和桌面的 wordRecords 分开，避免污染 WPM/正确率统计）
+    this.version(5).stores({
+      wordRecords: '++id,word,timeStamp,dict,chapter,wrongCount,[dict+chapter]',
+      chapterRecords: '++id,timeStamp,dict,chapter,time,[dict+chapter]',
+      reviewRecords: '++id,dict,createTime,isFinished',
+      practiceSessions: '++id,startTime,endTime,endedBy',
+      mobileReviews: '++id,word,dict,timeStamp,result,[dict+word]',
     })
   }
 }
