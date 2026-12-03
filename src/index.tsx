@@ -7,6 +7,7 @@ import TypingPage from './pages/Typing'
 import { isOpenDarkModeAtom } from '@/store'
 import { initCloudSyncOnFocus, initCloudSyncOnStartup } from '@/utils/cloud-sync'
 import { getDeployBasePath } from '@/utils/deployBase'
+import { registerMobileServiceWorker } from '@/utils/mobile/serviceWorker'
 import { initPracticeSessions } from '@/utils/practice'
 import { Analytics } from '@vercel/analytics/react'
 import 'animate.css'
@@ -21,6 +22,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 const AnalysisPage = lazy(() => import('./pages/Analysis'))
 const GalleryPage = lazy(() => import('./pages/Gallery-N'))
 const RecordsPage = lazy(() => import('./pages/Records'))
+const MobilePracticePage = lazy(() => import('./pages/M'))
 
 if (process.env.NODE_ENV === 'production') {
   // for prod
@@ -68,6 +70,11 @@ function Root() {
       })
   }, [])
 
+  useEffect(() => {
+    // 手机端离线缓存 / 让站点可安装 (仅生产构建注册)
+    registerMobileServiceWorker()
+  }, [])
+
   // GitHub Pages 部署时按实际访问路径推导路由 basename (上游写死了官方站仓库名)
   const pagesBaseName = getDeployBasePath()
 
@@ -76,8 +83,11 @@ function Root() {
       <BrowserRouter basename={pagesBaseName}>
         <Suspense fallback={<Loading />}>
           <Routes>
+            {/* 手机端点按背词页: 手机和桌面都允许直接访问(方便在电脑上预览/调试) */}
+            <Route path="/m" element={<MobilePracticePage />} />
             {isMobile ? (
-              <Route path="/*" element={<Navigate to="/mobile" replace />} />
+              // 手机默认进点按背词页; 原来的宣传页保留在 /mobile 可手动访问
+              <Route path="/*" element={<Navigate to="/m" replace />} />
             ) : (
               <>
                 <Route index element={<TypingPage />} />

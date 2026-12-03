@@ -79,6 +79,27 @@
 | `src/utils/db/index.ts`                               | `RecordDB` 升 **version 4**，新增 `practiceSessions: '++id,startTime,endTime,endedBy'`               |
 | `src/utils/cloud-sync/merge.ts`                       | `practiceSessions` 的自然键 = `startTime`（见 4.5）                                                  |
 
+### 3.5 手机端（点按背词，2026-12-03）
+
+| 文件                                | 作用                                                                                    |
+| ----------------------------------- | --------------------------------------------------------------------------------------- |
+| `src/pages/M/**`                    | 手机端点按背词页 `/m`：首页（今日/连续天/词典/模式）→ 练习（字母块拼词 / 四选一）→ 结算 |
+| `src/utils/mobile/round.ts`         | **纯函数**：拼词题（字母打乱 + 2 个元音干扰）、四选一（同词性干扰项）、整轮生成         |
+| `src/utils/mobile/dict.ts`          | 词库加载（复用 `wordListFetcher`，内存缓存，处理 Pages 子路径）                         |
+| `src/utils/mobile/progress.ts`      | 本地进度（localStorage：今日词数/正确率/连续天数），数值有归一化防 NaN                  |
+| `src/utils/mobile/serviceWorker.ts` | 生产环境注册 `sw.js`（离线 + 可安装）                                                   |
+| `public/sw.js`                      | 缓存策略：导航 network-first，静态资源 cache-first，词典/音效 stale-while-revalidate    |
+| `public/manifest.json`              | 补了 `id/scope/orientation` + `shortcuts`（长按图标直达「手机背词」）                   |
+| `index.html`                        | viewport 加 `viewport-fit=cover`（刘海屏安全区）                                        |
+| `src/index.tsx`                     | 路由：`/m` 手机和桌面都可访问；手机端 `/*` 默认跳 `/m`；原宣传页保留在 `/mobile`        |
+
+注意：
+
+1. **本轮还没接真实数据**：题目是从词库随机抽 12 个词，进度只存 localStorage；接数据是下一步（DB v5 新增 `mobileReviews` + `merge.ts` 自然键 + 读写同一个 `data.gz`），方案见交接记录。
+2. Service Worker **只在生产构建注册**（开发环境注册会缓存住 vite 模块）；改 `public/sw.js` 时把 `VERSION` 加一位，`activate` 会清旧缓存。
+3. 手机端页面**不要用 `<input>`/`<textarea>`**（会弹键盘），全部点按；按钮 ≥48px、底部留 `safe-area-inset-bottom`。
+4. 验证方式：本机 Chrome 用 Playwright（`channel: 'chrome'`，390x844 触屏）跑一轮 + 断网重载，临时脚本不进仓库。
+
 ## 4. 云同步机制要点（修改前必读，这些坑都踩过）
 
 1. **数据流**：本地 Dexie 全库 + localStorage 配置 → gzip → base64 → GitHub Contents API 单文件

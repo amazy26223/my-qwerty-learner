@@ -16,6 +16,7 @@
 - 构建拆包：`vite.config.ts` 的 `manualChunks`
 - 数据库：`src/utils/db/index.ts`（RecordDB，v4 起含 `practiceSessions`）
 - 学习记录（会话 + 时长统计）：`src/utils/practice/`（切分/回填/记录器/聚合）+ `src/pages/Records/`（`/records` 页面）
+- 手机端点按背词：`src/pages/M/`（`/m` 页面）+ `src/utils/mobile/`（题目生成/词库/本地进度/SW 注册）+ `public/sw.js`
 
 ## 线上
 

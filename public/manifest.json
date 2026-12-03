@@ -1,6 +1,10 @@
 {
+  "id": "./",
   "short_name": "Qwerty Learner",
   "name": "Qwerty Learner",
+  "description": "键盘工作者的单词与肌肉记忆锻炼软件：电脑打字练习，手机点按背词",
+  "lang": "zh-CN",
+  "dir": "ltr",
   "icons": [
     {
       "src": "favicon.ico",
@@ -19,7 +23,18 @@
     }
   ],
   "start_url": ".",
+  "scope": "./",
   "display": "standalone",
-  "theme_color": "#000000",
-  "background_color": "#ffffff"
+  "orientation": "portrait",
+  "theme_color": "#818CF8",
+  "background_color": "#ffffff",
+  "shortcuts": [
+    {
+      "name": "手机背词",
+      "short_name": "背词",
+      "description": "点按背单词（字母块拼词 / 四选一）",
+      "url": "./m",
+      "icons": [{ "src": "android-chrome-192x192.png", "sizes": "192x192" }]
+    }
+  ]
 }
