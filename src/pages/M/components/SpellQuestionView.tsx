@@ -32,7 +32,7 @@ export default function SpellQuestionView({ question, feedback, onSpeak, onAnswe
   const [placed, setPlaced] = useState<PlacedLetter[]>([])
 
   const usedIds = new Set(placed.map((item) => item.tileId))
-  const dense = question.answer.length > 9
+  const dense = question.answer.length > 7
 
   const handlePick = (tile: SpellTile) => {
     if (feedback !== null) return
@@ -53,10 +53,10 @@ export default function SpellQuestionView({ question, feedback, onSpeak, onAnswe
   }
 
   return (
-    <div className="flex flex-1 select-none flex-col">
+    <div className="flex flex-1 select-none flex-col justify-center">
       <div
         className={[
-          'flex flex-1 flex-col items-center justify-center gap-4 rounded-3xl border-2 px-4 py-6 text-center transition-colors',
+          'flex flex-col items-center justify-center gap-4 rounded-3xl border-2 px-4 py-8 text-center transition-colors',
           feedback === 'correct'
             ? 'border-green-500/70 bg-green-50/70 dark:border-green-500/60 dark:bg-green-500/5'
             : feedback === 'wrong'
@@ -65,14 +65,22 @@ export default function SpellQuestionView({ question, feedback, onSpeak, onAnswe
         ].join(' ')}
       >
         <p className="text-xs font-medium tracking-wide text-gray-400 dark:text-gray-500">看释义，拼出单词</p>
-        <p className="text-2xl font-semibold leading-relaxed text-gray-900 dark:text-gray-50">{question.word.trans.join('；')}</p>
+        <p
+          className={[
+            'font-semibold leading-snug text-gray-900 dark:text-gray-50',
+            // 释义太长时收一号字，避免把卡片撑满
+            question.word.trans.join('；').length > 14 ? 'text-xl' : 'text-2xl',
+          ].join(' ')}
+        >
+          {question.word.trans.join('；')}
+        </p>
 
         <div className="flex items-center justify-center gap-2 text-sm text-gray-500 dark:text-gray-400">
           {question.word.usphone.length > 1 && <span>[{question.word.usphone}]</span>}
           <SpeakerButton onClick={() => onSpeak(question.word.name)} />
         </div>
 
-        <div className="mt-1 flex max-w-full flex-wrap justify-center gap-x-1 gap-y-2" aria-live="polite">
+        <div className="mt-1 flex max-w-full flex-wrap justify-center gap-x-0.5 gap-y-2 px-1" aria-live="polite">
           {question.answer.map((_, index) => {
             const slot = placed[index]
             const filled = slot !== undefined
@@ -93,7 +101,7 @@ export default function SpellQuestionView({ question, feedback, onSpeak, onAnswe
                 data-filled={filled ? 'true' : 'false'}
                 className={[
                   'flex h-12 items-end justify-center border-b-[3px] pb-1 font-semibold tabular-nums',
-                  dense ? 'w-7 text-2xl' : 'w-9 text-3xl',
+                  dense ? 'w-6 text-2xl' : 'w-8 text-3xl',
                   tone,
                 ].join(' ')}
               >
