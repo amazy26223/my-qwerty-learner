@@ -1,4 +1,5 @@
 import type { AnswerFeedback } from '../types'
+import QuestionMetaBar from './QuestionMetaBar'
 import SpeakerButton from './SpeakerButton'
 import type { Word } from '@/typings'
 import type { ChoiceQuestion } from '@/utils/mobile'
@@ -7,12 +8,13 @@ import { useRef, useState } from 'react'
 type Props = {
   question: ChoiceQuestion
   feedback: AnswerFeedback
+  streak: number
   onSpeak: (word: string) => void
   onAnswer: (correct: boolean, word: Word, wrongLetters?: { expected: string; actual: string }[]) => void
 }
 
 /** 四选一：看英文单词选中文释义；选错时错项标红、正确项标绿 */
-export default function ChoiceQuestionView({ question, feedback, onSpeak, onAnswer }: Props) {
+export default function ChoiceQuestionView({ question, feedback, streak, onSpeak, onAnswer }: Props) {
   const [selected, setSelected] = useState<number | null>(null)
   const answeredRef = useRef(false)
 
@@ -38,6 +40,7 @@ export default function ChoiceQuestionView({ question, feedback, onSpeak, onAnsw
             : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-800/60',
         ].join(' ')}
       >
+        <QuestionMetaBar source={question.source} wrongCount={question.wrongCount} streak={streak} />
         <p className="text-xs font-medium tracking-wide text-gray-400 dark:text-gray-500">看单词，选释义</p>
         <p className="break-all text-4xl font-bold tracking-tight text-gray-900 dark:text-gray-50">{question.word.name}</p>
 

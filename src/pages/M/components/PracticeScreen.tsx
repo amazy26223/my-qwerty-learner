@@ -1,34 +1,39 @@
 import { usePronunciation } from '../hooks/usePronunciation'
-import type { AnswerFeedback, RoundResult } from '../types'
+import type { AnswerFeedback, RoundResult, WrongWord } from '../types'
 import ChoiceQuestionView from './ChoiceQuestionView'
+import ChunkQuestionView from './ChunkQuestionView'
 import SpellQuestionView from './SpellQuestionView'
 import type { Word } from '@/typings'
 import { recordAnswerResult, saveMobileReview } from '@/utils/mobile'
-import type { MobileQuestion } from '@/utils/mobile'
+import type { MobileDictId, MobileMode, MobileQuestion } from '@/utils/mobile'
 import { X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 type Props = {
   questions: MobileQuestion[]
-  /** 本轮用的词典 id，写入 mobileReviews 时带上 */
-  dictId: string
+  dictId: MobileDictId
+  mode: MobileMode
   onExit: () => void
   onFinish: (result: RoundResult) => void
 }
 
-/** 反馈停留时长：答对短一点，答错留足看正确拼写/正确选项的时间 */
+/** 反馈停留：答对短、答错留足看正确拼写/正确选项的时间 */
 const CORRECT_DELAY_MS = 650
 const WRONG_DELAY_MS = 1200
 
-export default function PracticeScreen({ questions, dictId, onExit, onFinish }: Props) {
+type WrongPair = { expected: string; actual: string }
+
+export default function PracticeScreen({ questions, dictId, mode, onExit, onFinish }: Props) {
   const [index, setIndex] = useState(0)
   const [feedback, setFeedback] = useState<AnswerFeedback>(null)
+  const [streak, setStreak] = useState(0)
 
-  const wrongWordsRef = useRef<RoundResult['wrongWords']>([])
-  const startedAtRef = useRef(Date.now())
+  const wrongWordsRef = useRef<WrongWord[]>([])
+  const elapsedAccRef = useRef(0)
   const answeredRef = useRef(false)
   const finishedRef = useRef(false)
-  /** 每题开始时间，用于 elapsedMs */
+  const maxStreakRef = useRef(0)
+  const streakRef = useRef(0)
   const questionStartedAtRef = useRef(Date.now())
 
   const { play, stop } = usePronunciation()
@@ -44,34 +49,42 @@ export default function PracticeScreen({ questions, dictId, onExit, onFinish }: 
   }, [index, stop])
 
   const handleAnswer = useCallback(
-    (correct: boolean, word: Word, wrongLetters?: { expected: string; actual: string }[]) => {
+    (correct: boolean, word: Word, wrongLetters?: WrongPair[]) => {
       // 同一题只记录一次；子组件连点 / 反馈动画期间重复触发都在这里挡住
       if (answeredRef.current) return
       answeredRef.current = true
+
+      const elapsedMs = Date.now() - questionStartedAtRef.current
+      elapsedAccRef.current += elapsedMs
+
+      if (correct) {
+        streakRef.current += 1
+        if (streakRef.current > maxStreakRef.current) maxStreakRef.current = streakRef.current
+        setStreak(streakRef.current)
+        navigator.vibrate?.(10)
+      } else {
+        streakRef.current = 0
+        setStreak(0)
+        navigator.vibrate?.([20, 40, 20])
+        wrongWordsRef.current.push({ name: word.name, trans: word.trans.slice(), usphone: word.usphone })
+        // 答错时自动读一遍正确单词，帮助建立声音记忆
+        play(word.name)
+      }
 
       recordAnswerResult(correct)
       // 落到 IndexedDB（mobileReviews 表），随云同步并集带回电脑
       void saveMobileReview({
         word: word.name,
         dict: dictId,
-        mode: question.mode,
+        mode,
         correct,
         wrongLetters: wrongLetters ?? [],
-        elapsedMs: Date.now() - questionStartedAtRef.current,
+        elapsedMs,
       })
-
-      if (correct) {
-        navigator.vibrate?.(10)
-      } else {
-        navigator.vibrate?.([20, 40, 20])
-        wrongWordsRef.current.push({ name: word.name, trans: word.trans.slice() })
-        // 答错时自动读一遍正确单词，帮助建立声音记忆
-        play(word.name)
-      }
 
       setFeedback(correct ? 'correct' : 'wrong')
     },
-    [dictId, play, question],
+    [dictId, mode, play],
   )
 
   /**
@@ -90,7 +103,8 @@ export default function PracticeScreen({ questions, dictId, onExit, onFinish }: 
             total,
             correct: total - wrongWordsRef.current.length,
             wrongWords: wrongWordsRef.current.slice(),
-            elapsedMs: Date.now() - startedAtRef.current,
+            elapsedMs: elapsedAccRef.current,
+            maxStreak: maxStreakRef.current,
           })
           return
         }
@@ -143,10 +157,33 @@ export default function PracticeScreen({ questions, dictId, onExit, onFinish }: 
       </header>
 
       <main className="flex flex-1 flex-col pb-6 pt-4">
-        {question.mode === 'spell' ? (
-          <SpellQuestionView key={`spell-${index}`} question={question} feedback={feedback} onSpeak={play} onAnswer={handleAnswer} />
+        {question.mode === 'chunk' ? (
+          <ChunkQuestionView
+            key={`chunk-${index}`}
+            question={question}
+            feedback={feedback}
+            streak={streak}
+            onSpeak={play}
+            onAnswer={handleAnswer}
+          />
+        ) : question.mode === 'spell' ? (
+          <SpellQuestionView
+            key={`spell-${index}`}
+            question={question}
+            feedback={feedback}
+            streak={streak}
+            onSpeak={play}
+            onAnswer={handleAnswer}
+          />
         ) : (
-          <ChoiceQuestionView key={`choice-${index}`} question={question} feedback={feedback} onSpeak={play} onAnswer={handleAnswer} />
+          <ChoiceQuestionView
+            key={`choice-${index}`}
+            question={question}
+            feedback={feedback}
+            streak={streak}
+            onSpeak={play}
+            onAnswer={handleAnswer}
+          />
         )}
       </main>
     </div>

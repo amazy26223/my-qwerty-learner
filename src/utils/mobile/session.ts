@@ -2,18 +2,19 @@ import { loadMobileDict } from './dict'
 import { buildReviewQueue } from './queue'
 import type { QueueItem } from './queue'
 import { buildRound } from './round'
-import { loadMobileReviews, loadWrongWordRecords } from './store'
-import type { MobileDictId, MobileMode, MobileQuestion } from './types'
+import { computeCombinedRecentDays, computeMobileOverview, computeTopConfusedLetters, computeTopWeakWords } from './stats'
+import type { CombinedDayActivity, ConfusedLetterStat, MobileOverview, WeakWordStat } from './stats'
+import { buildMistakeProfile, loadMobileReviews, loadPracticeSessionsLite, loadWrongWordRecords } from './store'
+import type { MobileDictId, MobileMode, MobileQuestion, QuestionMeta } from './types'
+import type { Word } from '@/typings'
 
 /**
- * 组一轮"真实数据"的练习
+ * 组一轮「真实数据」的练习 & 跨端统计加载器
  *
  * 数据来源三处：
  *   - 词库（CET-4/6）：候选词全集
- *   - 桌面端 wordRecords（云同步拉下来的）：错词池
- *   - 手机 mobileReviews：到期复习 / 已掌握判断
- *
- * 选词算法本身是纯函数（`queue.ts`），这里只负责读库、调用、组题。
+ *   - 桌面端 wordRecords（云同步拉下来的）：错词池 + 字母错因画像
+ *   - 手机 mobileReviews：阶梯 SRS 到期复习 / 已掌握判断 / 手机错因
  */
 
 export type QueueBreakdown = { wrong: number; due: number; new: number }
@@ -21,10 +22,20 @@ export type QueueBreakdown = { wrong: number; due: number; new: number }
 export type ReviewRound = {
   questions: MobileQuestion[]
   items: QueueItem[]
-  /** 本轮各来源的条数（给首页/结算页展示"错词 7 · 到期 4 · 新词 1"） */
+  /** 本轮各来源的条数（给首页/结算页展示「错词 7 · 到期 4 · 新词 1」） */
   breakdown: QueueBreakdown
   /** 词库为空或其他原因导致没有题 */
   empty: boolean
+}
+
+export type CrossDeviceStatsBundle = {
+  overview: MobileOverview
+  recentDays: CombinedDayActivity[]
+  weakWords: (WeakWordStat & { trans: string[] })[]
+  confusedLetters: ConfusedLetterStat[]
+  desktopTotalWords: number
+  desktopTotalSeconds: number
+  desktopSessionCount: number
 }
 
 function countSources(items: QueueItem[]): QueueBreakdown {
@@ -34,8 +45,8 @@ function countSources(items: QueueItem[]): QueueBreakdown {
 }
 
 /**
- * 组一轮：优先错词（60%）→ 到期复习（30%）→ 新词（10%）。
- * @param size 一轮词数，默认 12
+ * 组一轮：优先错词（60%）→ 阶梯 SRS 到期（30%）→ 新词（10%）。
+ * 同时基于桌面+手机历史错因生成个性化陷阱块/干扰字母。
  */
 export async function prepareReviewRound(dictId: MobileDictId, mode: MobileMode, size = 12): Promise<ReviewRound> {
   const [dictWords, wordRecords, mobileReviews] = await Promise.all([
@@ -56,6 +67,13 @@ export async function prepareReviewRound(dictId: MobileDictId, mode: MobileMode,
     size,
   })
 
+  const mistakeProfile = buildMistakeProfile(wordRecords, mobileReviews)
+  const metas: QuestionMeta[] = items.map((item) => ({
+    source: item.source,
+    wrongCount: item.wrongCount,
+    lastWrongAt: item.lastWrongAt,
+  }))
+
   return {
     items,
     breakdown: countSources(items),
@@ -63,8 +81,68 @@ export async function prepareReviewRound(dictId: MobileDictId, mode: MobileMode,
       items.map((item) => item.word),
       mode,
       dictWords,
+      { mistakeProfile, metas },
     ),
     empty: items.length === 0,
+  }
+}
+
+/**
+ * 专练指定的一批词（例如结算页「重练本轮错词」或统计页「专练高频错词」）。
+ * 同样携带个性化错因画像，让陷阱块继续精准踩中用户的易错点。
+ */
+export async function prepareCustomWordsRound(dictId: MobileDictId, mode: MobileMode, targetWordNames: string[]): Promise<ReviewRound> {
+  const [dictWords, wordRecords, mobileReviews] = await Promise.all([
+    loadMobileDict(dictId),
+    loadWrongWordRecords(dictId),
+    loadMobileReviews(dictId),
+  ])
+
+  const byName = new Map<string, Word>()
+  for (const w of dictWords) byName.set(w.name.toLowerCase(), w)
+
+  const seen = new Set<string>()
+  const words: Word[] = []
+  for (const raw of targetWordNames) {
+    const key = raw.toLowerCase()
+    if (seen.has(key)) continue
+    const found = byName.get(key)
+    if (found) {
+      seen.add(key)
+      words.push(found)
+    }
+  }
+
+  if (words.length === 0) {
+    return { questions: [], items: [], breakdown: { wrong: 0, due: 0, new: 0 }, empty: true }
+  }
+
+  const wrongCountByWord = new Map<string, number>()
+  for (const rec of wordRecords) {
+    const key = rec.word.toLowerCase()
+    wrongCountByWord.set(key, (wrongCountByWord.get(key) ?? 0) + rec.wrongCount)
+  }
+
+  const items: QueueItem[] = words.map((word) => ({
+    word,
+    source: 'wrong',
+    wrongCount: wrongCountByWord.get(word.name.toLowerCase()) ?? 1,
+    lastWrongAt: 0,
+    lastReviewAt: 0,
+    streak: 0,
+  }))
+
+  const mistakeProfile = buildMistakeProfile(wordRecords, mobileReviews)
+  const metas: QuestionMeta[] = items.map((item) => ({
+    source: 'wrong',
+    wrongCount: item.wrongCount,
+  }))
+
+  return {
+    items,
+    breakdown: { wrong: items.length, due: 0, new: 0 },
+    questions: buildRound(words, mode, dictWords, { mistakeProfile, metas }),
+    empty: false,
   }
 }
 
@@ -86,4 +164,43 @@ export async function previewReviewPools(dictId: MobileDictId): Promise<QueueBre
 
   const breakdown = countSources(all)
   return { ...breakdown, total: all.length }
+}
+
+/** 手机统计页一次性加载跨端统计（手机 mobileReviews + 桌面 practiceSessions + 错词/易错字母） */
+export async function loadCrossDeviceStats(dictId: MobileDictId): Promise<CrossDeviceStatsBundle> {
+  const [dictWords, allReviews, allWrongRecords, sessions] = await Promise.all([
+    loadMobileDict(dictId).catch(() => [] as Word[]),
+    loadMobileReviews(),
+    loadWrongWordRecords(),
+    loadPracticeSessionsLite(),
+  ])
+
+  const transByWord = new Map<string, string[]>()
+  for (const w of dictWords) transByWord.set(w.name.toLowerCase(), w.trans)
+
+  const overview = computeMobileOverview(allReviews, sessions)
+  const recentDays = computeCombinedRecentDays(allReviews, sessions, 14)
+  const rawWeak = computeTopWeakWords(allWrongRecords, allReviews, dictId, 15)
+  const weakWords = rawWeak.map((item) => ({
+    ...item,
+    trans: transByWord.get(item.word.toLowerCase()) ?? [],
+  }))
+  const confusedLetters = computeTopConfusedLetters(allWrongRecords, allReviews, 6)
+
+  let desktopTotalWords = 0
+  let desktopTotalSeconds = 0
+  for (const s of sessions) {
+    desktopTotalWords += s.wordCount || 0
+    desktopTotalSeconds += s.activeSeconds || 0
+  }
+
+  return {
+    overview,
+    recentDays,
+    weakWords,
+    confusedLetters,
+    desktopTotalWords,
+    desktopTotalSeconds,
+    desktopSessionCount: sessions.length,
+  }
 }

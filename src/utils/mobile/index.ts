@@ -7,34 +7,50 @@ import type { Word } from '@/typings'
  * 手机端点按背词的对外入口
  *
  * 层职责：
- *   - `dict.ts`    词库加载（复用桌面端的 wordListFetcher，处理部署子路径）
- *   - `round.ts`   纯函数：拼词题/四选一题 + 整轮生成（可直接在 node 里测）
- *   - `progress.ts` 本地进度（localStorage，原型阶段）
- *   - `serviceWorker.ts` 离线缓存注册（可安装 + 断网可用）
- *   - `index.ts`   组合给页面用的门面
- *
- * 下一阶段：把 `progress.ts` 换成 `mobileReviews` 表 + 云同步（读写同一个 data.gz）。
+ *   - `dict.ts`          词库加载（复用桌面端 wordListFetcher，处理部署子路径）
+ *   - `syllable.ts`      纯函数：英文单词音节切分（CET-6 拼回一致性 100%）
+ *   - `round.ts`         纯函数：音节词块 / 字母块拼词 / 四选一题目生成（含个性化错因陷阱）
+ *   - `queue.ts`         纯函数：错词优先 + 阶梯 SRS（1/2/4/7/15 天）+ 10 分钟冷却选词队列
+ *   - `store.ts`         IndexedDB 读写（mobileReviews / wordRecords / practiceSessions）+ 错因画像
+ *   - `stats.ts`         纯函数：跨端统计（今日/本周/累计、14 天趋势、高频错词、易错字母）
+ *   - `session.ts`       组装真实数据练习轮次、错词专练轮次与统计包
+ *   - `sync.ts`          复用桌面云同步（同一个 cloudSyncConfig & data.gz，并集不覆盖）
+ *   - `progress.ts`      本地进度（localStorage 兜底，含今日轮数）
+ *   - `serviceWorker.ts` 生产环境注册 sw.js（可安装 + 离线 + 发音缓存）
  */
 
 export type { Word } from '@/typings'
 export * from './types'
 export { getMobileDictMeta, loadMobileDict, MOBILE_DICTS } from './dict'
-export { buildChoiceQuestion, buildRound, buildSpellQuestion, lettersOf, pickRandomWords, shuffle } from './round'
+export { splitSyllables, joinChunks } from './syllable'
+export { buildChoiceQuestion, buildChunkQuestion, buildRound, buildSpellQuestion, lettersOf, pickRandomWords, shuffle } from './round'
+export type { BuildRoundOptions } from './round'
+export { buildReviewQueue, getSrsIntervalSeconds } from './queue'
+export type { QueueInput, QueueItem } from './queue'
 export { accuracyOf, loadMobileProgress, recordAnswerResult, recordRoundFinished, todayKey } from './progress'
-export { loadMobileReviews, loadWrongWordRecords, saveMobileReview } from './store'
+export type { MobileDailyProgress, MobileProgress } from './progress'
+export { buildMistakeProfile, loadMobileReviews, loadPracticeSessionsLite, loadWrongWordRecords, saveMobileReview } from './store'
+export type { MobileReviewInput, WordRecordLite } from './store'
+export {
+  computeCombinedRecentDays,
+  computeCombinedStreakDays,
+  computeMobileOverview,
+  computeTopConfusedLetters,
+  computeTopWeakWords,
+  EMPTY_MOBILE_PERIOD,
+  summarizeMobileReviews,
+} from './stats'
+export type { CombinedDayActivity, ConfusedLetterStat, MobileOverview, MobilePeriodStats, WeakWordStat } from './stats'
 export { getMobileSyncStatus, loadMobileSyncConfig, saveMobileSyncConfig, syncMobileData } from './sync'
 export type { MobileSyncResult, MobileSyncStatus } from './sync'
-export { prepareReviewRound, previewReviewPools } from './session'
-export type { QueueBreakdown, ReviewRound } from './session'
-export type { MobileDailyProgress, MobileProgress } from './progress'
+export { loadCrossDeviceStats, prepareCustomWordsRound, prepareReviewRound, previewReviewPools } from './session'
+export type { CrossDeviceStatsBundle, QueueBreakdown, ReviewRound } from './session'
 
-/** 一轮题目的词数 */
+/** 默认每轮词数与可选档位 */
 export const MOBILE_ROUND_SIZE = 12
+export const MOBILE_ROUND_SIZES = [12, 20] as const
 
-/**
- * 组一轮题：从词库里随机取 12 个词，按模式生成题目。
- * 接真实数据后，这里会换成「错词优先 + 到期复习 + 新词」的队列。
- */
+/** 随机抽词组一轮（原型/兜底） */
 export async function prepareRound(dictId: MobileDictId, mode: MobileMode): Promise<{ words: Word[]; questions: MobileQuestion[] }> {
   const dict = await loadMobileDict(dictId)
   const words = pickRandomWords(dict, MOBILE_ROUND_SIZE)

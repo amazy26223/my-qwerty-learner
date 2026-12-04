@@ -1,8 +1,11 @@
 import ActivityChart from './components/ActivityChart'
+import MobileReviewCard from './components/MobileReviewCard'
 import OverviewCards from './components/OverviewCards'
 import SessionList from './components/SessionList'
 import Layout from '@/components/Layout'
 import { db } from '@/utils/db'
+import { computeMobileOverview } from '@/utils/mobile'
+import type { IMobileReview } from '@/utils/mobile'
 import type { IPracticeSession } from '@/utils/practice'
 import { computePracticeOverview, ensurePracticeSessionHistory, getRecentDayStats, groupSessionsByDay } from '@/utils/practice'
 import * as ScrollArea from '@radix-ui/react-scroll-area'
@@ -74,10 +77,13 @@ const Records = () => {
 
   // 实时订阅会话表：练习过程中记录器会周期性 flush，列表与统计随之自动刷新
   const sessions = useLiveQuery(() => db.practiceSessions.orderBy('startTime').toArray(), [], undefined as IPracticeSession[] | undefined)
+  // 手机答题记录：随云同步并集回电脑，这里一起展示
+  const mobileReviews = useLiveQuery(() => db.mobileReviews.toArray(), [], undefined as IMobileReview[] | undefined)
 
   const overview = useMemo(() => computePracticeOverview(sessions ?? []), [sessions])
   const recentDayStats = useMemo(() => getRecentDayStats(sessions ?? [], 14), [sessions])
   const dayGroups = useMemo(() => groupSessionsByDay(sessions ?? []), [sessions])
+  const mobileOverview = useMemo(() => computeMobileOverview(mobileReviews ?? [], sessions ?? []), [mobileReviews, sessions])
 
   return (
     <Layout>
@@ -86,7 +92,7 @@ const Records = () => {
         <div className="flex w-full max-w-5xl items-start justify-between gap-4 px-4 pt-8 md:px-8">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
             <h1 className="text-2xl font-bold text-gray-700 dark:text-gray-100 md:text-3xl">学习记录</h1>
-            <StreakBadge streakDays={overview.streakDays} />
+            <StreakBadge streakDays={Math.max(overview.streakDays, mobileOverview.streakDays)} />
           </div>
           <IconX
             className="mt-1 h-7 w-7 shrink-0 cursor-pointer text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-gray-200"
@@ -102,13 +108,21 @@ const Records = () => {
               </div>
             )}
 
-            {sessions !== undefined && sessions.length === 0 && <RecordsEmptyState />}
+            {sessions !== undefined && sessions.length === 0 && mobileOverview.total.reviewCount === 0 && <RecordsEmptyState />}
 
             {sessions !== undefined && sessions.length > 0 && (
               <div className="flex flex-col gap-4 md:gap-6">
                 <OverviewCards overview={overview} />
+                <MobileReviewCard overview={mobileOverview} />
                 <ActivityChart days={recentDayStats} />
                 <SessionList groups={dayGroups} />
+              </div>
+            )}
+
+            {/* 没有电脑会话、只有手机复习记录时也不该空着 */}
+            {sessions !== undefined && sessions.length === 0 && mobileOverview.total.reviewCount > 0 && (
+              <div className="mt-4">
+                <MobileReviewCard overview={mobileOverview} />
               </div>
             )}
           </ScrollArea.Viewport>

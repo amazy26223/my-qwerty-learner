@@ -1,8 +1,12 @@
 import type { IMobileReview, MobileMode } from './types'
 import { db } from '@/utils/db'
+import type { LetterMistakes } from '@/utils/db/record'
+import type { IPracticeSession } from '@/utils/practice/types'
+
+export { buildMistakeProfile } from './stats'
 
 /**
- * 手机答题记录的读写
+ * 手机答题记录与跨端数据的读写
  *
  * 为什么不写进 `wordRecords`：
  *   桌面端的 Analysis / 学习记录用 `wordRecords.timing` 算 WPM，手机点按没有逐键时间戳，
@@ -41,7 +45,7 @@ export async function saveMobileReview(input: MobileReviewInput): Promise<number
   }
 }
 
-/** 读某个词典下的全部手机答题记录（按时间升序，便于做「最近 N 次」判断） */
+/** 读某个词典（或全部）的手机答题记录，按时间升序 */
 export async function loadMobileReviews(dict?: string): Promise<IMobileReview[]> {
   try {
     const records = dict ? await db.mobileReviews.where('dict').equals(dict).toArray() : await db.mobileReviews.toArray()
@@ -57,9 +61,10 @@ export type WordRecordLite = {
   dict: string
   wrongCount: number
   timeStamp: number
+  mistakes?: LetterMistakes
 }
 
-/** 读桌面端词记录里「出过错」的部分（错词队列的原料） */
+/** 读桌面端词记录里「出过错」的部分（错词队列 + 个性化陷阱块的原料） */
 export async function loadWrongWordRecords(dict?: string): Promise<WordRecordLite[]> {
   try {
     const records = await db.wordRecords.toArray()
@@ -70,9 +75,20 @@ export async function loadWrongWordRecords(dict?: string): Promise<WordRecordLit
         dict: record.dict,
         wrongCount: record.wrongCount ?? 0,
         timeStamp: record.timeStamp ?? 0,
+        mistakes: record.mistakes,
       }))
   } catch (error) {
     console.error('[mobile] 读取词记录失败', error)
+    return []
+  }
+}
+
+/** 读桌面端学习会话（手机端跨端统计 & 连续天数用） */
+export async function loadPracticeSessionsLite(): Promise<IPracticeSession[]> {
+  try {
+    return await db.practiceSessions.orderBy('startTime').toArray()
+  } catch (error) {
+    console.error('[mobile] 读取桌面会话失败', error)
     return []
   }
 }

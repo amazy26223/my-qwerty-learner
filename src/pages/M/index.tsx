@@ -1,54 +1,128 @@
 import HomeScreen from './components/HomeScreen'
 import PracticeScreen from './components/PracticeScreen'
 import ResultScreen from './components/ResultScreen'
+import StatsScreen from './components/StatsScreen'
 import SyncPanel from './components/SyncPanel'
+import { usePronunciation } from './hooks/usePronunciation'
 import type { MobileScreen, RoundResult } from './types'
+import { isOpenDarkModeAtom } from '@/store'
 import type { CloudSyncConfig } from '@/utils/cloud-sync'
 import {
   MOBILE_DICTS,
   MOBILE_ROUND_SIZE,
+  MOBILE_ROUND_SIZES,
+  computeMobileOverview,
   getMobileSyncStatus,
+  loadCrossDeviceStats,
+  loadMobileReviews,
   loadMobileSyncConfig,
+  loadPracticeSessionsLite,
+  prepareCustomWordsRound,
   prepareReviewRound,
   previewReviewPools,
   recordRoundFinished,
   saveMobileSyncConfig,
   syncMobileData,
 } from '@/utils/mobile'
-import type { MobileDictId, MobileMode, MobileQuestion, MobileSyncStatus, QueueBreakdown } from '@/utils/mobile'
+import type {
+  CrossDeviceStatsBundle,
+  MobileDictId,
+  MobileMode,
+  MobileOverview,
+  MobileQuestion,
+  MobileSyncStatus,
+  QueueBreakdown,
+} from '@/utils/mobile'
+import { useAtom } from 'jotai'
+import { BarChart3, Home } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 /**
  * 手机端点按背词页（/m）
  *
- * 单页三态：home → practice → result。
- * 题目来自真实数据：桌面端 wordRecords（云同步拉下来的错词）+ 手机 mobileReviews（到期/已掌握）。
+ * 四态：home（首页）/ stats（跨端统计）/ practice（练习）/ result（结算）。
+ * - 练习：音节词块（推荐）/ 字母块拼词 / 四选一，全部由真实数据选词（错词优先 + 阶梯 SRS + 新词）
+ * - 统计：手机 + 电脑跨端汇总（连续天数、14 天趋势、高频错词、易错字母）
  */
 type Pools = QueueBreakdown & { total: number }
 
+const PREF_KEY = 'mobilePrefs:v1'
+
+type MobilePrefs = { dictId: MobileDictId; mode: MobileMode; roundSize: number }
+
+function loadPrefs(): MobilePrefs {
+  const fallback: MobilePrefs = { dictId: 'cet6', mode: 'chunk', roundSize: MOBILE_ROUND_SIZE }
+  try {
+    const raw = localStorage.getItem(PREF_KEY)
+    if (!raw) return fallback
+    const parsed = JSON.parse(raw) as Partial<MobilePrefs>
+    const dictId: MobileDictId = parsed.dictId === 'cet4' || parsed.dictId === 'cet6' ? parsed.dictId : fallback.dictId
+    const mode: MobileMode = parsed.mode === 'chunk' || parsed.mode === 'spell' || parsed.mode === 'choice' ? parsed.mode : fallback.mode
+    const roundSize =
+      typeof parsed.roundSize === 'number' && (MOBILE_ROUND_SIZES as readonly number[]).includes(parsed.roundSize)
+        ? parsed.roundSize
+        : fallback.roundSize
+    return { dictId, mode, roundSize }
+  } catch {
+    return fallback
+  }
+}
+
+function savePrefs(prefs: MobilePrefs) {
+  try {
+    localStorage.setItem(PREF_KEY, JSON.stringify(prefs))
+  } catch {
+    // 隐私模式忽略
+  }
+}
+
 export default function MobilePracticePage() {
+  const initialPrefs = useRef<MobilePrefs | null>(null)
+  if (initialPrefs.current === null) initialPrefs.current = loadPrefs()
+
   const [screen, setScreen] = useState<MobileScreen>('home')
-  const [dictId, setDictId] = useState<MobileDictId>('cet6')
-  const [mode, setMode] = useState<MobileMode>('spell')
+  const [dictId, setDictId] = useState<MobileDictId>(initialPrefs.current.dictId)
+  const [mode, setMode] = useState<MobileMode>(initialPrefs.current.mode)
+  const [roundSize, setRoundSize] = useState<number>(initialPrefs.current.roundSize)
   const [questions, setQuestions] = useState<MobileQuestion[]>([])
   const [result, setResult] = useState<RoundResult | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pools, setPools] = useState<Pools | null>(null)
+  const [homeOverview, setHomeOverview] = useState<MobileOverview | null>(null)
 
-  // 云同步状态（手机和电脑共用同一份配置）
+  useEffect(() => {
+    savePrefs({ dictId, mode, roundSize })
+  }, [dictId, mode, roundSize])
+
+  // 统计页数据
+  const [stats, setStats] = useState<CrossDeviceStatsBundle | null>(null)
+  const [statsLoading, setStatsLoading] = useState(false)
+  const [startingWeakRound, setStartingWeakRound] = useState(false)
+
+  // 深色模式（与桌面端共用 jotai atom）
+  const [isOpenDarkMode, setIsOpenDarkMode] = useAtom(isOpenDarkModeAtom)
+  useEffect(() => {
+    if (isOpenDarkMode) document.documentElement.classList.add('dark')
+    else document.documentElement.classList.remove('dark')
+  }, [isOpenDarkMode])
+
+  // 云同步状态（与电脑共用同一份配置）
   const [syncConfig, setSyncConfig] = useState<CloudSyncConfig>(() => loadMobileSyncConfig())
   const [syncStatus, setSyncStatus] = useState<MobileSyncStatus>(() => getMobileSyncStatus())
   const [syncBusy, setSyncBusy] = useState(false)
   const [syncMessage, setSyncMessage] = useState<string | null>(null)
+
+  const { play, stop } = usePronunciation()
 
   // 防止连点「开始/重试」时旧请求后到，把新状态覆盖掉
   const requestRef = useRef(0)
 
   const refreshPools = useCallback(async () => {
     try {
-      const next = await previewReviewPools(dictId)
+      const [next, allReviews, sessions] = await Promise.all([previewReviewPools(dictId), loadMobileReviews(), loadPracticeSessionsLite()])
       setPools(next)
+      setHomeOverview(computeMobileOverview(allReviews, sessions))
     } catch {
       setPools(null)
     }
@@ -58,6 +132,18 @@ export default function MobilePracticePage() {
     void refreshPools()
   }, [refreshPools])
 
+  const loadStats = useCallback(async () => {
+    setStatsLoading(true)
+    try {
+      const bundle = await loadCrossDeviceStats(dictId)
+      setStats(bundle)
+    } catch {
+      setStats(null)
+    } finally {
+      setStatsLoading(false)
+    }
+  }, [dictId])
+
   const startRound = useCallback(async () => {
     const requestId = requestRef.current + 1
     requestRef.current = requestId
@@ -66,7 +152,7 @@ export default function MobilePracticePage() {
     setError(null)
 
     try {
-      const round = await prepareReviewRound(dictId, mode, MOBILE_ROUND_SIZE)
+      const round = await prepareReviewRound(dictId, mode, roundSize)
       if (requestId !== requestRef.current) return
 
       if (round.empty || round.questions.length === 0) {
@@ -82,11 +168,40 @@ export default function MobilePracticePage() {
     } finally {
       if (requestId === requestRef.current) setLoading(false)
     }
-  }, [dictId, mode])
+  }, [dictId, mode, roundSize])
+
+  /** 专练一批词（本轮错词 / 高频错词） */
+  const startCustomRound = useCallback(
+    async (wordNames: string[]) => {
+      if (wordNames.length === 0) return
+      const requestId = requestRef.current + 1
+      requestRef.current = requestId
+
+      setStartingWeakRound(true)
+      setError(null)
+      try {
+        const round = await prepareCustomWordsRound(dictId, mode, wordNames)
+        if (requestId !== requestRef.current) return
+        if (round.empty) {
+          setError('这些词不在当前词典里，换个词典试试')
+          return
+        }
+        setQuestions(round.questions)
+        setResult(null)
+        setScreen('practice')
+      } catch {
+        if (requestId === requestRef.current) setError('词库加载失败，请检查网络后重试')
+      } finally {
+        if (requestId === requestRef.current) setStartingWeakRound(false)
+      }
+    },
+    [dictId, mode],
+  )
 
   /** 练习结算：记一轮完成 → 结果页；若开了自动同步，后台推一次 */
   const handleFinish = useCallback(
     (nextResult: RoundResult) => {
+      stop()
       setResult(nextResult)
       setScreen('result')
       // 放在状态切换处而不是 ResultScreen 的 effect 里：StrictMode 会重复执行 mount effect
@@ -104,14 +219,21 @@ export default function MobilePracticePage() {
           })
       }
     },
-    [refreshPools],
+    [refreshPools, stop],
   )
 
   const goHome = useCallback(() => {
+    stop()
     setScreen('home')
     setError(null)
     void refreshPools()
-  }, [refreshPools])
+  }, [refreshPools, stop])
+
+  const goStats = useCallback(() => {
+    stop()
+    setScreen('stats')
+    void loadStats()
+  }, [loadStats, stop])
 
   const handleSaveSyncConfig = useCallback((next: CloudSyncConfig) => {
     saveMobileSyncConfig(next)
@@ -127,12 +249,15 @@ export default function MobilePracticePage() {
       .then((syncResult) => {
         setSyncMessage(syncResult.message)
         setSyncStatus(getMobileSyncStatus())
-        if (syncResult.dataChanged) void refreshPools()
+        if (syncResult.dataChanged) {
+          void refreshPools()
+          if (screen === 'stats') void loadStats()
+        }
         // 重新读一次配置：同步过程中开关等字段可能被写回
         setSyncConfig(loadMobileSyncConfig())
       })
       .finally(() => setSyncBusy(false))
-  }, [refreshPools])
+  }, [loadStats, refreshPools, screen])
 
   const handleSelectDict = useCallback((id: MobileDictId) => {
     setDictId(id)
@@ -144,18 +269,26 @@ export default function MobilePracticePage() {
     setError(null)
   }, [])
 
+  const handleToggleDark = useCallback(() => {
+    setIsOpenDarkMode((old) => !old)
+  }, [setIsOpenDarkMode])
+
   const dictLabel = MOBILE_DICTS.find((dict) => dict.id === dictId)?.label ?? 'CET-6'
+  const showBottomNav = screen === 'home' || screen === 'stats'
 
   return (
-    <div className="min-h-[100dvh] bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
+    <div className="min-h-[100dvh] bg-gray-50 text-gray-900 transition-colors dark:bg-gray-900 dark:text-gray-100">
       {screen === 'home' && (
         <HomeScreen
           dictId={dictId}
           mode={mode}
           loading={loading}
           error={error}
-          roundSize={MOBILE_ROUND_SIZE}
+          roundSize={roundSize}
+          roundSizeOptions={MOBILE_ROUND_SIZES}
           pools={pools ?? undefined}
+          overview={homeOverview}
+          darkMode={isOpenDarkMode}
           syncPanel={
             <SyncPanel
               config={syncConfig}
@@ -168,14 +301,32 @@ export default function MobilePracticePage() {
           }
           onSelectDict={handleSelectDict}
           onSelectMode={handleSelectMode}
+          onSelectRoundSize={setRoundSize}
+          onToggleDark={handleToggleDark}
           onStart={() => {
             void startRound()
           }}
         />
       )}
 
+      {screen === 'stats' && (
+        <StatsScreen
+          dictLabel={dictLabel}
+          stats={stats}
+          loading={statsLoading}
+          startingWeakRound={startingWeakRound}
+          onRefresh={() => {
+            void loadStats()
+          }}
+          onSpeak={play}
+          onPracticeWeakWords={(words) => {
+            void startCustomRound(words)
+          }}
+        />
+      )}
+
       {screen === 'practice' && questions.length > 0 && (
-        <PracticeScreen questions={questions} dictId={dictId} onExit={goHome} onFinish={handleFinish} />
+        <PracticeScreen questions={questions} dictId={dictId} mode={mode} onExit={goHome} onFinish={handleFinish} />
       )}
 
       {screen === 'result' && result && (
@@ -188,8 +339,44 @@ export default function MobilePracticePage() {
           onRestart={() => {
             void startRound()
           }}
+          onPracticeWrong={() => {
+            void startCustomRound(result.wrongWords.map((w) => w.name))
+          }}
+          onSpeak={play}
           onHome={goHome}
         />
+      )}
+
+      {/* 底部 Tab 栏：首页 / 统计（仅在这两个页面显示） */}
+      {showBottomNav && (
+        <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-gray-800 dark:bg-gray-900/95">
+          <div className="mx-auto flex w-full max-w-md items-center justify-around">
+            <button
+              type="button"
+              onClick={goHome}
+              aria-current={screen === 'home' ? 'page' : undefined}
+              className={[
+                'flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium transition',
+                screen === 'home' ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500',
+              ].join(' ')}
+            >
+              <Home className="h-5 w-5" aria-hidden="true" />
+              背词
+            </button>
+            <button
+              type="button"
+              onClick={goStats}
+              aria-current={screen === 'stats' ? 'page' : undefined}
+              className={[
+                'flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium transition',
+                screen === 'stats' ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500',
+              ].join(' ')}
+            >
+              <BarChart3 className="h-5 w-5" aria-hidden="true" />
+              统计
+            </button>
+          </div>
+        </nav>
       )}
     </div>
   )

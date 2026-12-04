@@ -1,8 +1,7 @@
 import { MODE_OPTIONS } from '../constants'
 import { MOBILE_DICTS, accuracyOf, loadMobileProgress } from '@/utils/mobile'
-import type { MobileDictId, MobileMode, MobileProgress } from '@/utils/mobile'
-import type { QueueBreakdown } from '@/utils/mobile'
-import { BookOpenCheck, Check, ChevronRight } from 'lucide-react'
+import type { MobileDictId, MobileMode, MobileOverview, MobileProgress, QueueBreakdown } from '@/utils/mobile'
+import { BookOpenCheck, Check, ChevronRight, Moon, Sun } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -13,49 +12,74 @@ type Props = {
   loading: boolean
   error: string | null
   roundSize: number
+  roundSizeOptions: readonly number[]
   /** 当前词库里「错词 / 到期 / 新词」的池子大小（同步来的真实数据） */
   pools?: QueueBreakdown & { total: number }
+  /** IndexedDB + 桌面会话汇总的跨端统计（同步后立即生效） */
+  overview?: MobileOverview | null
+  /** 深色模式当前值 */
+  darkMode: boolean
   /** 数据同步卡片（由页面注入，保持本组件纯展示） */
   syncPanel?: ReactNode
   onSelectDict: (id: MobileDictId) => void
   onSelectMode: (mode: MobileMode) => void
+  onSelectRoundSize: (size: number) => void
+  onToggleDark: () => void
   onStart: () => void
 }
 
-/** 首页：今日数据 + 词典/模式选择 + 开始按钮 */
+/** 首页：今日数据 + 词典/模式/轮次选择 + 同步入口 + 开始按钮 */
 export default function HomeScreen({
   dictId,
   mode,
   loading,
   error,
   roundSize,
+  roundSizeOptions,
   pools,
+  overview,
+  darkMode,
   syncPanel,
   onSelectDict,
   onSelectMode,
+  onSelectRoundSize,
+  onToggleDark,
   onStart,
 }: Props) {
   // 每次回到首页都会重新挂载，这里读到的就是最新进度
   const [progress] = useState<MobileProgress>(() => loadMobileProgress())
   const { daily } = progress
 
-  // 本地数据被手动改坏时也不要把 NaN 显示出来
-  const words = Number.isFinite(daily.words) ? Math.max(0, Math.trunc(daily.words)) : 0
-  const streak = Number.isFinite(progress.streakDays) ? Math.max(0, Math.trunc(progress.streakDays)) : 0
-  const rawAccuracy = accuracyOf(daily)
+  // 优先用 IndexedDB 真实跨端数据（新手机同步后立即有数），localStorage 作为即时兜底
+  const localWords = Number.isFinite(daily.words) ? Math.max(0, Math.trunc(daily.words)) : 0
+  const localStreak = Number.isFinite(progress.streakDays) ? Math.max(0, Math.trunc(progress.streakDays)) : 0
+  const dbToday = overview?.today
+  const useDbToday = Boolean(dbToday && dbToday.reviewCount >= localWords && dbToday.reviewCount > 0)
+
+  const words = useDbToday && dbToday ? dbToday.reviewCount : localWords
+  const rawAccuracy = useDbToday && dbToday ? dbToday.accuracy : accuracyOf(daily)
   const accuracy = Number.isFinite(rawAccuracy) ? Math.min(100, Math.max(0, Math.round(rawAccuracy))) : 0
+  const streak = Math.max(localStreak, overview?.streakDays ?? 0)
   const rounds = Number.isFinite(daily.rounds) ? Math.max(0, Math.trunc(daily.rounds)) : 0
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col px-5 pb-[env(safe-area-inset-bottom)]">
+    <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col px-5 pb-[calc(5rem+env(safe-area-inset-bottom))]">
       <header className="flex items-center gap-3 pb-6 pt-10">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/25">
           <BookOpenCheck className="h-6 w-6" aria-hidden="true" />
         </div>
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="text-xl font-bold text-gray-900 dark:text-gray-50">手机背词</h1>
           <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">点一点，也能背</p>
         </div>
+        <button
+          type="button"
+          onClick={onToggleDark}
+          aria-label={darkMode ? '切换到浅色模式' : '切换到深色模式'}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-gray-500 transition active:scale-95 active:bg-gray-100 dark:text-gray-400 dark:active:bg-gray-800"
+        >
+          {darkMode ? <Sun className="h-5 w-5" aria-hidden="true" /> : <Moon className="h-5 w-5" aria-hidden="true" />}
+        </button>
       </header>
 
       <section
@@ -108,7 +132,7 @@ export default function HomeScreen({
                 disabled={loading}
                 aria-pressed={active}
                 className={[
-                  'min-h-12 flex-1 rounded-full border-2 px-4 text-sm font-semibold transition disabled:opacity-60',
+                  'min-h-[48px] flex-1 rounded-full border-2 px-4 text-sm font-semibold transition disabled:opacity-60',
                   active
                     ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm shadow-indigo-600/30 dark:border-indigo-500 dark:bg-indigo-500'
                     : 'border-gray-200 bg-white text-gray-700 active:border-indigo-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200',
@@ -154,7 +178,14 @@ export default function HomeScreen({
                   <Icon className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-base font-semibold text-gray-900 dark:text-gray-50">{option.title}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="text-base font-semibold text-gray-900 dark:text-gray-50">{option.title}</span>
+                    {option.badge && (
+                      <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">
+                        {option.badge}
+                      </span>
+                    )}
+                  </span>
                   <span className="mt-0.5 block text-xs leading-relaxed text-gray-500 dark:text-gray-400">{option.desc}</span>
                 </span>
                 <span
@@ -174,9 +205,37 @@ export default function HomeScreen({
         </div>
       </section>
 
+      <section className="mt-6" aria-labelledby="mobile-size-title">
+        <h2 id="mobile-size-title" className="text-sm font-semibold text-gray-500 dark:text-gray-400">
+          每轮词数
+        </h2>
+        <div className="mt-2.5 flex gap-2">
+          {roundSizeOptions.map((size) => {
+            const active = size === roundSize
+            return (
+              <button
+                key={size}
+                type="button"
+                onClick={() => onSelectRoundSize(size)}
+                disabled={loading}
+                aria-pressed={active}
+                className={[
+                  'min-h-[48px] flex-1 rounded-xl border-2 text-sm font-semibold transition disabled:opacity-60',
+                  active
+                    ? 'dark:bg-indigo-500/15 border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-500 dark:text-indigo-300'
+                    : 'border-gray-200 bg-white text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300',
+                ].join(' ')}
+              >
+                {size} 词
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
       {syncPanel && <div className="pb-4 pt-7">{syncPanel}</div>}
 
-      <div className="mt-auto pb-6 pt-8">
+      <div className="mt-auto pb-4 pt-8">
         {error && (
           <p
             role="alert"
@@ -191,7 +250,7 @@ export default function HomeScreen({
           onClick={onStart}
           disabled={loading}
           aria-busy={loading}
-          className="min-h-14 flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 text-base font-semibold text-white shadow-lg shadow-indigo-600/25 transition active:scale-[0.99] active:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-70 dark:bg-indigo-500 dark:active:bg-indigo-600"
+          className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 text-base font-semibold text-white shadow-lg shadow-indigo-600/25 transition active:scale-[0.99] active:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-70 dark:bg-indigo-500 dark:active:bg-indigo-600"
         >
           {loading && <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />}
           {loading ? '加载词库…' : error ? '重试' : `开始 ${roundSize} 词`}
@@ -200,7 +259,7 @@ export default function HomeScreen({
         {/* 用 React Router 的 Link：它会自动带上 GitHub Pages 的 basename，不写死 /qwerty-learner/ */}
         <Link
           to="/"
-          className="min-h-12 mt-2 flex items-center justify-center gap-0.5 text-sm text-gray-500 transition active:text-indigo-600 dark:text-gray-400 dark:active:text-indigo-300"
+          className="mt-2 flex min-h-[48px] items-center justify-center gap-0.5 text-sm text-gray-500 transition active:text-indigo-600 dark:text-gray-400 dark:active:text-indigo-300"
         >
           电脑版
           <ChevronRight className="h-4 w-4" aria-hidden="true" />

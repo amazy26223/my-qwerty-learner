@@ -1,4 +1,5 @@
 import type { AnswerFeedback } from '../types'
+import QuestionMetaBar from './QuestionMetaBar'
 import SpeakerButton from './SpeakerButton'
 import SpellTiles from './SpellTiles'
 import type { Word } from '@/typings'
@@ -9,6 +10,7 @@ import { useState } from 'react'
 type Props = {
   question: SpellQuestion
   feedback: AnswerFeedback
+  streak: number
   onSpeak: (word: string) => void
   onAnswer: (correct: boolean, word: Word, wrongLetters?: { expected: string; actual: string }[]) => void
 }
@@ -28,7 +30,7 @@ type PlacedLetter = {
  * 等所有槽位填满后再给整题结果（全对 = 成功，否则展示正确拼写）。
  * 这样既保留"点错当场知道"的反馈，也满足"全部字母点完自动判定"。
  */
-export default function SpellQuestionView({ question, feedback, onSpeak, onAnswer }: Props) {
+export default function SpellQuestionView({ question, feedback, streak, onSpeak, onAnswer }: Props) {
   const [placed, setPlaced] = useState<PlacedLetter[]>([])
 
   const usedIds = new Set(placed.map((item) => item.tileId))
@@ -70,6 +72,7 @@ export default function SpellQuestionView({ question, feedback, onSpeak, onAnswe
             : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-800/60',
         ].join(' ')}
       >
+        <QuestionMetaBar source={question.source} wrongCount={question.wrongCount} streak={streak} />
         <p className="text-xs font-medium tracking-wide text-gray-400 dark:text-gray-500">看释义，拼出单词</p>
         <p
           className={[
