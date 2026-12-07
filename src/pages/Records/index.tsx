@@ -136,7 +136,6 @@ const Records = () => {
               <div className="flex flex-col gap-4 md:gap-6">
                 <OverviewCards overview={overview} />
                 <MobileReviewCard overview={mobileOverview} />
-                <ChapterProgressCard dictLabel={mobileDictId.toUpperCase()} chapters={chapters} summary={chapterSummary} />
                 <ActivityChart days={recentDayStats} />
                 <SessionList groups={dayGroups} />
               </div>
@@ -144,8 +143,13 @@ const Records = () => {
 
             {/* 没有电脑会话、只有手机复习记录时也不该空着 */}
             {sessions !== undefined && sessions.length === 0 && mobileOverview.total.reviewCount > 0 && (
-              <div className="mt-4 flex flex-col gap-4">
+              <div className="mt-4">
                 <MobileReviewCard overview={mobileOverview} />
+              </div>
+            )}
+            {/* 章节表始终展示：即使还没有任何练习记录，也能看到这本词典一共多少章 */}
+            {chapters.length > 0 && (
+              <div className="mt-4">
                 <ChapterProgressCard dictLabel={mobileDictId.toUpperCase()} chapters={chapters} summary={chapterSummary} />
               </div>
             )}
