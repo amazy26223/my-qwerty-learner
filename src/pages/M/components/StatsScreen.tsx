@@ -29,7 +29,7 @@ function safePercent(value: number): number {
 function LoadingSkeleton(): JSX.Element {
   return (
     <div role="status" aria-live="polite" className="mt-2 flex flex-col gap-4">
-      <div className="shadow-indigo-600/15 rounded-3xl bg-gradient-to-br from-indigo-500/80 to-violet-600/80 p-5 text-white shadow-lg">
+      <div className="rounded-3xl bg-gradient-to-br from-indigo-500/80 to-violet-600/80 p-5 text-white shadow-lg shadow-indigo-600/20">
         <div className="flex items-center justify-between">
           <div className="h-6 w-28 animate-pulse rounded-full bg-white/25" />
           <div className="h-4 w-24 animate-pulse rounded-full bg-white/20" />
@@ -157,7 +157,7 @@ export default function StatsScreen({
           <section aria-label="跨端学习总览">
             <div className="rounded-3xl bg-gradient-to-br from-indigo-500 to-violet-600 p-5 text-white shadow-lg shadow-indigo-600/20">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="bg-white/15 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-white">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold text-white">
                   <Flame className="h-3.5 w-3.5 text-amber-200" aria-hidden="true" />
                   连续学习 <span className="tabular-nums">{streakDays}</span> 天
                 </span>
@@ -169,7 +169,7 @@ export default function StatsScreen({
                 <span className="ml-1 text-xs text-indigo-100">（正确率 {mobileTotalAccuracy}%）</span>
               </p>
 
-              <div className="divide-white/15 border-white/15 mt-4 grid grid-cols-3 divide-x border-t pt-4 text-center">
+              <div className="mt-4 grid grid-cols-3 divide-x divide-white/20 border-t border-white/20 pt-4 text-center">
                 <div className="px-1">
                   <p className="text-lg font-bold tabular-nums">
                     {mobileTodayWords}
@@ -257,7 +257,7 @@ export default function StatsScreen({
                         className={[
                           'group flex h-full min-w-0 flex-1 flex-col items-center justify-end rounded-lg px-0.5 py-1 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
                           isSelected
-                            ? 'dark:bg-indigo-500/15 bg-indigo-50/90 ring-1 ring-indigo-300/80 dark:ring-indigo-400/40'
+                            ? 'bg-indigo-50/90 ring-1 ring-indigo-300/80 dark:bg-indigo-500/20 dark:ring-indigo-400/40'
                             : 'hover:bg-gray-50 dark:hover:bg-gray-700/40',
                         ].join(' ')}
                       >
@@ -337,7 +337,7 @@ export default function StatsScreen({
                       <span className="mx-1.5 font-sans text-xs font-normal text-gray-400 dark:text-gray-500">→</span>
                       <span className="text-rose-600 dark:text-rose-400">{item.actual}</span>
                     </span>
-                    <span className="dark:bg-rose-500/15 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium tabular-nums text-rose-600 dark:text-rose-300">
+                    <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium tabular-nums text-rose-600 dark:bg-rose-500/20 dark:text-rose-300">
                       {safeCount(item.count)}次
                     </span>
                   </div>
@@ -385,7 +385,7 @@ export default function StatsScreen({
                           <span className="truncate text-base font-bold text-gray-900 dark:text-gray-50">{item.word}</span>
                           <span
                             title={breakdownText}
-                            className="dark:bg-rose-500/15 shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold tabular-nums text-rose-600 dark:text-rose-300"
+                            className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold tabular-nums text-rose-600 dark:bg-rose-500/20 dark:text-rose-300"
                           >
                             错 {totalWrong}
                           </span>

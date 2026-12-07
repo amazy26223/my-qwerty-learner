@@ -61,7 +61,7 @@ export default function ResultScreen({
           </span>
           <span className="rounded-full bg-gray-100 px-2.5 py-1 text-gray-600 dark:bg-gray-700 dark:text-gray-300">用时 {seconds} 秒</span>
           {result.maxStreak >= 2 && (
-            <span className="dark:bg-amber-500/15 rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-600 dark:text-amber-300">
+            <span className="rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-600 dark:bg-amber-500/20 dark:text-amber-300">
               最高连击 {result.maxStreak}
             </span>
           )}
@@ -107,7 +107,7 @@ export default function ResultScreen({
                   type="button"
                   onClick={() => onSpeak(word.name)}
                   aria-label={`朗读 ${word.name}`}
-                  className="dark:active:bg-indigo-500/15 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-indigo-500 transition active:scale-95 active:bg-indigo-50 dark:text-indigo-400"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-indigo-500 transition active:scale-95 active:bg-indigo-50 dark:text-indigo-400 dark:active:bg-indigo-500/20"
                 >
                   <Volume2 className="h-5 w-5" aria-hidden="true" />
                 </button>

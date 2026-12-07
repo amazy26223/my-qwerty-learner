@@ -318,7 +318,7 @@ export default function ChapterScreen({
                     {/* 第三行：电脑/手机双端明细，独占整行宽度避免在 390px 下被按钮挤压换行 */}
                     <p className="mt-2 text-[11px] tabular-nums leading-relaxed text-gray-500 dark:text-gray-400">
                       电脑 {safeCount(item.desktopPracticed)} 词 · 错 {safeCount(item.desktopWrong)} · 手机 {safeCount(item.mobileReviewed)}{' '}
-                      词 · 错 {safeCount(item.mobileWrong)} · 正确率 {item.accuracy === null ? '—' : clampPercent(item.accuracy)}%
+                      词 · 错 {safeCount(item.mobileWrong)} · 估算正确率 {item.accuracy === null ? '—' : clampPercent(item.accuracy)}%
                     </p>
                   </div>
                 )

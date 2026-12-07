@@ -131,7 +131,7 @@ export default function SyncPanel({ config, lastSyncedAt, busy, message, onSave,
           <span
             className={
               isConfigured
-                ? 'dark:bg-green-500/15 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700 dark:text-green-300'
+                ? 'rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700 dark:bg-green-500/20 dark:text-green-300'
                 : 'rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-500 dark:bg-gray-700 dark:text-gray-300'
             }
           >

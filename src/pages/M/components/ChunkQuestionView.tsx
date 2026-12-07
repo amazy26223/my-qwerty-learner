@@ -189,8 +189,8 @@ export default function ChunkQuestionView({ question, feedback, streak, onSpeak,
 
             const slotTone = isFilled
               ? feedback === 'correct'
-                ? 'border-green-400 bg-green-50 text-green-700 dark:border-green-500/50 dark:bg-green-500/15 dark:text-green-300'
-                : 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-200'
+                ? 'border-green-400 bg-green-50 text-green-700 dark:border-green-500/50 dark:bg-green-500/20 dark:text-green-300'
+                : 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-500/20 dark:text-indigo-200'
               : isCurrent
               ? 'border-indigo-500 bg-indigo-50/40 text-indigo-400 dark:border-indigo-400 dark:bg-indigo-500/10 dark:text-indigo-300'
               : 'border-dashed border-gray-300 bg-transparent text-gray-300 dark:border-gray-700 dark:text-gray-600'
@@ -244,7 +244,7 @@ export default function ChunkQuestionView({ question, feedback, streak, onSpeak,
             const tileTone = used
               ? 'border-gray-200 bg-gray-100 text-gray-300 opacity-40 dark:border-gray-800 dark:bg-gray-800/60 dark:text-gray-600'
               : isWrong
-              ? 'animate__animated animate__shakeX border-red-500 bg-red-50 text-red-600 dark:border-red-500 dark:bg-red-500/15 dark:text-red-300'
+              ? 'animate__animated animate__shakeX border-red-500 bg-red-50 text-red-600 dark:border-red-500 dark:bg-red-500/20 dark:text-red-300'
               : 'border-gray-200 bg-white text-gray-900 shadow-sm active:scale-95 active:border-indigo-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100'
 
             return (

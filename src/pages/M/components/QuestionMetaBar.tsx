@@ -8,9 +8,9 @@ export type QuestionMetaBarProps = {
 }
 
 const SOURCE_STYLE: Record<QueueSource, string> = {
-  wrong: 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300',
-  due: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
-  new: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300',
+  wrong: 'bg-rose-50 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300',
+  due: 'bg-amber-50 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
+  new: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300',
 }
 
 function getSourceLabel(source: QueueSource, wrongCount?: number): string {
@@ -41,7 +41,7 @@ export default function QuestionMetaBar({ source, wrongCount, streak }: Question
       )}
 
       {showStreak ? (
-        <span className="dark:bg-orange-500/15 inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-0.5 font-medium tabular-nums text-orange-600 dark:text-orange-300">
+        <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-0.5 font-medium tabular-nums text-orange-600 dark:bg-orange-500/20 dark:text-orange-300">
           <Flame className="h-3.5 w-3.5" aria-hidden="true" />
           连击 {streak}
         </span>

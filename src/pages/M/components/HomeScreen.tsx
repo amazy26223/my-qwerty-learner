@@ -88,9 +88,9 @@ export default function HomeScreen({
       >
         <div className="flex items-center justify-between">
           <p className="text-sm font-medium text-indigo-100">今日</p>
-          <span className="bg-white/15 rounded-full px-2.5 py-1 text-xs text-indigo-50">已练 {rounds} 轮</span>
+          <span className="rounded-full bg-white/20 px-2.5 py-1 text-xs text-indigo-50">已练 {rounds} 轮</span>
         </div>
-        <div className="divide-white/15 mt-4 grid grid-cols-3 divide-x text-center">
+        <div className="mt-4 grid grid-cols-3 divide-x divide-white/20 text-center">
           <div>
             <p className="text-2xl font-bold tabular-nums">{words}</p>
             <p className="mt-1 text-xs text-indigo-100">今日词数</p>
@@ -163,7 +163,7 @@ export default function HomeScreen({
                 className={[
                   'flex min-h-[76px] items-center gap-4 rounded-2xl border-2 px-4 py-3 text-left transition disabled:opacity-60',
                   active
-                    ? 'ring-indigo-500/15 border-indigo-500 bg-indigo-50/80 ring-2 dark:border-indigo-500 dark:bg-indigo-500/10'
+                    ? 'border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-500/20 dark:border-indigo-500 dark:bg-indigo-500/10'
                     : 'border-gray-200 bg-white active:border-indigo-300 dark:border-gray-700 dark:bg-gray-800',
                 ].join(' ')}
               >
@@ -222,7 +222,7 @@ export default function HomeScreen({
                 className={[
                   'min-h-[48px] flex-1 rounded-xl border-2 text-sm font-semibold transition disabled:opacity-60',
                   active
-                    ? 'dark:bg-indigo-500/15 border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-500 dark:text-indigo-300'
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-300'
                     : 'border-gray-200 bg-white text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300',
                 ].join(' ')}
               >
