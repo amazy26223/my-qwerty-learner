@@ -81,27 +81,30 @@
 
 ### 3.5 手机端（点按背词完整版，2026-12-04）
 
-| 文件                                           | 作用                                                                                                                                          |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/pages/M/**`                               | 手机端点按背词页 `/m`：底部双 Tab（背词 / 统计）→ 练习（音节词块推荐 / 字母块拼词 / 四选一）→ 结算（含一键重练错词）                          |
-| `src/pages/M/components/ChunkQuestionView.tsx` | 音节词块拼词题：按音节块点选、点错不占槽位标红抖动并提示陷阱原因、支持「提示下一块」                                                          |
-| `src/pages/M/components/QuestionMetaBar.tsx`   | 题目来源徽章（错词·错 N 次 / 到期复习 / 新词）+ 连击徽章                                                                                      |
-| `src/pages/M/components/StatsScreen.tsx`       | 手机端「统计」Tab：跨端总览、纯 CSS 近 14 天手机/电脑词量堆叠柱状图、易错字母 Top 6、高频错词榜（支持发音与一键「专练错词」）                 |
-| `src/utils/mobile/round.ts`                    | **纯函数**：音节词块 / 字母拼词 / 四选一生成；结合 `MistakeProfile` 生成个性化「错因陷阱块」（历史错因 → 高频易混 → 英语常见后缀/音近替换）   |
-| `src/utils/mobile/dict.ts`                     | 词库加载（复用 `wordListFetcher`，内存缓存，处理 Pages 子路径）                                                                               |
-| `src/utils/mobile/progress.ts`                 | 本地进度（localStorage：今日词数/正确率/连续天数/轮数），数值有归一化防 NaN                                                                   |
-| `src/utils/mobile/queue.ts`                    | **纯函数**选词：错词池（错误次数 0.6 + 最近错误 0.4 排名 + 10 分钟冷却）、阶梯 SRS 到期池（错 1 天 / 连对 2/4/7/15 天 / 桌面错 2 天）、新词池 |
-| `src/utils/mobile/stats.ts`                    | **纯函数**跨端统计与错因画像：双端合并连续天数、14 天每日词量、高频错词榜、易错字母 Top N、`buildMistakeProfile`                              |
-| `src/utils/mobile/session.ts`                  | 组一轮真实数据（`prepareReviewRound`）、专练错词轮（`prepareCustomWordsRound`）、首页池子统计（`previewReviewPools`）、跨端统计加载           |
-| `src/utils/mobile/store.ts`                    | 读写 `mobileReviews`（答题记录）、`wordRecords` 错词、`practiceSessions` 会话；**不写** `wordRecords`（避免污染桌面 WPM 统计）                |
-| `src/utils/mobile/sync.ts`                     | 手机同步薄封装：复用桌面 `syncNow('auto')`、同一份 `cloudSyncConfig`、同一个 `data.gz`                                                        |
-| `src/utils/mobile/syllable.ts`                 | 音节切分纯函数（CET-6 2345 词拼回一致性 100%，已接入音节词块模式）                                                                            |
-| `src/pages/M/components/SyncPanel.tsx`         | 首页「☁️ 数据同步」折叠卡片（Owner/仓库/路径/Token/自动同步/立即同步）                                                                        |
-| `src/utils/mobile/serviceWorker.ts`            | 生产环境注册 `sw.js`（离线 + 可安装）                                                                                                         |
-| `public/sw.js`                                 | `v2` 缓存策略：导航 network-first，静态资源/词典 stale-while-revalidate，有道发音 cache-first（上限 180 条）                                  |
-| `public/manifest.json`                         | 补了 `id/scope/orientation` + `shortcuts`（长按图标直达「手机背词」）                                                                         |
-| `index.html`                                   | viewport 加 `viewport-fit=cover`（刘海屏安全区）                                                                                              |
-| `src/index.tsx`                                | 路由：`/m` 手机和桌面都可访问；手机端 `/*` 默认跳 `/m`；原宣传页保留在 `/mobile`                                                              |
+| 文件                                                   | 作用                                                                                                                                                                    |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/pages/M/**`                                       | 手机端点按背词页 `/m`：底部双 Tab（背词 / 统计）→ 练习（音节词块推荐 / 字母块拼词 / 四选一）→ 结算（含一键重练错词）                                                    |
+| `src/pages/M/components/ChunkQuestionView.tsx`         | 音节词块拼词题：按音节块点选、点错不占槽位标红抖动并提示陷阱原因、支持「提示下一块」                                                                                    |
+| `src/pages/M/components/QuestionMetaBar.tsx`           | 题目来源徽章（错词·错 N 次 / 到期复习 / 新词）+ 连击徽章                                                                                                                |
+| `src/pages/M/components/StatsScreen.tsx`               | 手机端「统计」Tab：跨端总览、纯 CSS 近 14 天手机/电脑词量堆叠柱状图、易错字母 Top 6、高频错词榜（支持发音与一键「专练错词」）                                           |
+| `src/utils/mobile/round.ts`                            | **纯函数**：音节词块 / 字母拼词 / 四选一生成；结合 `MistakeProfile` 生成个性化「错因陷阱块」（历史错因 → 高频易混 → 英语常见后缀/音近替换）                             |
+| `src/utils/mobile/dict.ts`                             | 词库加载（复用 `wordListFetcher`，内存缓存，处理 Pages 子路径）                                                                                                         |
+| `src/utils/mobile/progress.ts`                         | 本地进度（localStorage：今日词数/正确率/连续天数/轮数），数值有归一化防 NaN                                                                                             |
+| `src/utils/mobile/queue.ts`                            | **纯函数**选词：错词池（错误次数 0.6 + 最近错误 0.4 排名 + 10 分钟冷却）、阶梯 SRS 到期池（错 1 天 / 连对 2/4/7/15 天 / 桌面错 2 天）、新词池                           |
+| `src/utils/mobile/stats.ts`                            | **纯函数**跨端统计与错因画像：双端合并连续天数、14 天每日词量、高频错词榜、易错字母 Top N、`buildMistakeProfile`                                                        |
+| `src/utils/mobile/session.ts`                          | 组一轮真实数据（`prepareReviewRound`）、专练错词轮（`prepareCustomWordsRound`）、首页池子统计（`previewReviewPools`）、跨端统计加载                                     |
+| `src/utils/mobile/store.ts`                            | 读写 `mobileReviews`（答题记录）、`wordRecords` 错词、`practiceSessions` 会话；**不写** `wordRecords`（避免污染桌面 WPM 统计）                                          |
+| `src/utils/mobile/sync.ts`                             | 手机同步薄封装：复用桌面 `syncNow('auto')`、同一份 `cloudSyncConfig`、同一个 `data.gz`                                                                                  |
+| `src/utils/mobile/syllable.ts`                         | 音节切分纯函数（CET-6 2345 词拼回一致性 100%，已接入音节词块模式）                                                                                                      |
+| `src/pages/M/components/SyncPanel.tsx`                 | 首页「☁️ 数据同步」折叠卡片（Owner/仓库/路径/Token/自动同步/立即同步）                                                                                                  |
+| `src/utils/mobile/serviceWorker.ts`                    | 生产环境注册 `sw.js`（离线 + 可安装）                                                                                                                                   |
+| `src/utils/mobile/chapters.ts`                         | **纯函数**跨端章节视图：按词库顺序每 20 词一章（与桌面 `wordList.slice` 一致），把手机复习过的词归回同一章；输出每章电脑/手机练习词数、错词数、覆盖率、估算正确率与状态 |
+| `src/pages/M/components/ChapterScreen.tsx`             | 手机端「章节」Tab：118 章列表（筛选/分页 30 条）、覆盖率进度条、双端统计、当前章高亮、一键「练这章」                                                                    |
+| `src/pages/Records/components/ChapterProgressCard.tsx` | 桌面 `/records` 的章节网格卡片（默认 24 章可展开），悬停显示双端详情与覆盖率                                                                                            |
+| `public/sw.js`                                         | `v2` 缓存策略：导航 network-first，静态资源/词典 stale-while-revalidate，有道发音 cache-first（上限 180 条）                                                            |
+| `public/manifest.json`                                 | 补了 `id/scope/orientation` + `shortcuts`（长按图标直达「手机背词」）                                                                                                   |
+| `index.html`                                           | viewport 加 `viewport-fit=cover`（刘海屏安全区）                                                                                                                        |
+| `src/index.tsx`                                        | 路由：`/m` 手机和桌面都可访问；手机端 `/*` 默认跳 `/m`；原宣传页保留在 `/mobile`                                                                                        |
 
 注意：
 
@@ -109,7 +112,8 @@
 2. **阶梯 SRS 与已掌握判定**：手机端最近连续 3 次答对且都晚于最后一次错误 → 移出错词池；到期间隔按连对次数阶梯拉长（答错 1 天，连对 1/2/3/4+ 次 → 2/4/7/15 天）；桌面错词超过 2 天也会转进到期池（错词池只保留近 2 天的错词，且 10 分钟内刚练过的降权到池尾）。
 3. Service Worker **只在生产构建注册**（开发环境会缓存住 vite 模块）；改 `public/sw.js` 时把 `VERSION` 加一位，`activate` 会清旧缓存。
 4. 手机端页面**不要用 `<input>`/`<textarea>`**（同步设置卡片里那几个输入框除外）：会弹键盘，全部点按；按钮 ≥48px、底部留 `safe-area-inset-bottom`。
-5. 验证方式：Node 纯函数断言（含 CET-6 全词库音节拼回 + 陷阱块零碰撞）+ 本机 Chrome Playwright（`channel: 'chrome'`，390x844 触屏）完整流程，临时脚本不进仓库。
+5. 验证方式：Node 纯函数断言（含 CET-6 全词库音节拼回 + 陷阱块零碰撞 + 127 条章节断言）+ 本机 Chrome Playwright（`channel: 'chrome'`，390x844 触屏）完整流程，临时脚本不进仓库。
+6. **章节口径（2026-12-07）**：章节 = 词库顺序每 `CHAPTER_LENGTH=20` 词一章（0 基，与桌面章节切换完全一致），所以手机端随机抽的词也能归到它在本词典里的同一章。章节「已覆盖」用**全部** `wordRecords`（`loadAllWordRecords`），错词队列仍用 `loadWrongWordRecords`；`accuracy` 是 `覆盖词数/(覆盖词数+双端错误次数)`，UI 标注为「估算正确率」。桌面 `/records` 的章节卡片跟随当前词典（`currentDictIdAtom`）。
 
 ## 4. 云同步机制要点（修改前必读，这些坑都踩过）
 

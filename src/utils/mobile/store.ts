@@ -64,6 +64,28 @@ export type WordRecordLite = {
   mistakes?: LetterMistakes
 }
 
+/**
+ * 读桌面端**全部**词记录（章节覆盖统计用：练过但没错的词也要算已覆盖）。
+ * 错词队列/错因画像请用 `loadWrongWordRecords`（只返回 wrongCount > 0 的）。
+ */
+export async function loadAllWordRecords(dict?: string): Promise<WordRecordLite[]> {
+  try {
+    const records = await db.wordRecords.toArray()
+    return records
+      .filter((record) => !dict || record.dict === dict)
+      .map((record) => ({
+        word: record.word,
+        dict: record.dict,
+        wrongCount: record.wrongCount ?? 0,
+        timeStamp: record.timeStamp ?? 0,
+        mistakes: record.mistakes,
+      }))
+  } catch (error) {
+    console.error('[mobile] 读取全部词记录失败', error)
+    return []
+  }
+}
+
 /** 读桌面端词记录里「出过错」的部分（错词队列 + 个性化陷阱块的原料） */
 export async function loadWrongWordRecords(dict?: string): Promise<WordRecordLite[]> {
   try {

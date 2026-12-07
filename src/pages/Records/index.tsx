@@ -1,16 +1,19 @@
 import ActivityChart from './components/ActivityChart'
+import ChapterProgressCard from './components/ChapterProgressCard'
 import MobileReviewCard from './components/MobileReviewCard'
 import OverviewCards from './components/OverviewCards'
 import SessionList from './components/SessionList'
 import Layout from '@/components/Layout'
+import { currentDictIdAtom } from '@/store'
 import { db } from '@/utils/db'
-import { computeMobileOverview } from '@/utils/mobile'
-import type { IMobileReview } from '@/utils/mobile'
+import { computeMobileOverview, loadChapterBundle } from '@/utils/mobile'
+import type { ChapterProgress, ChapterSummary, IMobileReview, MobileDictId } from '@/utils/mobile'
 import type { IPracticeSession } from '@/utils/practice'
 import { computePracticeOverview, ensurePracticeSessionHistory, getRecentDayStats, groupSessionsByDay } from '@/utils/practice'
 import * as ScrollArea from '@radix-ui/react-scroll-area'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useCallback, useEffect, useMemo } from 'react'
+import { useAtomValue } from 'jotai'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { useLocation, useNavigate } from 'react-router-dom'
 import IconFlame from '~icons/tabler/flame'
@@ -52,6 +55,7 @@ function RecordsEmptyState() {
 const Records = () => {
   const navigate = useNavigate()
   const location = useLocation()
+  const currentDictId = useAtomValue(currentDictIdAtom)
 
   /**
    * 返回打字页：
@@ -85,6 +89,24 @@ const Records = () => {
   const dayGroups = useMemo(() => groupSessionsByDay(sessions ?? []), [sessions])
   const mobileOverview = useMemo(() => computeMobileOverview(mobileReviews ?? [], sessions ?? []), [mobileReviews, sessions])
 
+  // 章节进度：按词典顺序每 20 词一章，把手机复习过的词归回它在电脑上的章节
+  const mobileDictId: MobileDictId = currentDictId === 'cet4' ? 'cet4' : 'cet6'
+  const [chapters, setChapters] = useState<ChapterProgress[]>([])
+  const [chapterSummary, setChapterSummary] = useState<ChapterSummary | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    loadChapterBundle(mobileDictId)
+      .then((bundle) => {
+        if (cancelled) return
+        setChapters(bundle.chapters)
+        setChapterSummary(bundle.summary)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [mobileDictId, mobileReviews, sessions])
+
   return (
     <Layout>
       {/* 外层撑满一屏：Header 固定、内容区内部滚动、Footer 由 Layout 负责贴底 */}
@@ -114,6 +136,7 @@ const Records = () => {
               <div className="flex flex-col gap-4 md:gap-6">
                 <OverviewCards overview={overview} />
                 <MobileReviewCard overview={mobileOverview} />
+                <ChapterProgressCard dictLabel={mobileDictId.toUpperCase()} chapters={chapters} summary={chapterSummary} />
                 <ActivityChart days={recentDayStats} />
                 <SessionList groups={dayGroups} />
               </div>
@@ -121,8 +144,9 @@ const Records = () => {
 
             {/* 没有电脑会话、只有手机复习记录时也不该空着 */}
             {sessions !== undefined && sessions.length === 0 && mobileOverview.total.reviewCount > 0 && (
-              <div className="mt-4">
+              <div className="mt-4 flex flex-col gap-4">
                 <MobileReviewCard overview={mobileOverview} />
+                <ChapterProgressCard dictLabel={mobileDictId.toUpperCase()} chapters={chapters} summary={chapterSummary} />
               </div>
             )}
           </ScrollArea.Viewport>

@@ -1,10 +1,12 @@
+import { buildChapterProgress, summarizeChapters } from './chapters'
+import type { ChapterProgress, ChapterSummary } from './chapters'
 import { loadMobileDict } from './dict'
 import { buildReviewQueue } from './queue'
 import type { QueueItem } from './queue'
 import { buildRound } from './round'
 import { computeCombinedRecentDays, computeMobileOverview, computeTopConfusedLetters, computeTopWeakWords } from './stats'
 import type { CombinedDayActivity, ConfusedLetterStat, MobileOverview, WeakWordStat } from './stats'
-import { buildMistakeProfile, loadMobileReviews, loadPracticeSessionsLite, loadWrongWordRecords } from './store'
+import { buildMistakeProfile, loadAllWordRecords, loadMobileReviews, loadPracticeSessionsLite, loadWrongWordRecords } from './store'
 import type { MobileDictId, MobileMode, MobileQuestion, QuestionMeta } from './types'
 import type { Word } from '@/typings'
 
@@ -146,8 +148,9 @@ export async function prepareCustomWordsRound(dictId: MobileDictId, mode: Mobile
   }
 }
 
-/** 首页展示用：当前词库里「错词 / 到期 / 新词」各有多少（不消耗队列） */
-export async function previewReviewPools(dictId: MobileDictId): Promise<QueueBreakdown & { total: number }> {
+/** 首页展示用：当前词库里「错词 / 到期 / 新词」各有多少（不消耗队列） */ export async function previewReviewPools(
+  dictId: MobileDictId,
+): Promise<QueueBreakdown & { total: number }> {
   const [dictWords, wordRecords, mobileReviews] = await Promise.all([
     loadMobileDict(dictId),
     loadWrongWordRecords(dictId),
@@ -203,4 +206,31 @@ export async function loadCrossDeviceStats(dictId: MobileDictId): Promise<CrossD
     desktopTotalSeconds,
     desktopSessionCount: sessions.length,
   }
+}
+
+/** 章节视图的完整数据包（词库 + 双端记录合并后的每章进度） */
+export type ChapterBundle = {
+  dictWords: Word[]
+  chapters: ChapterProgress[]
+  summary: ChapterSummary
+}
+
+/**
+ * 加载「电脑 + 手机」合并后的章节进度。
+ *
+ * 章节划分完全按词库顺序（每 20 词一章），与桌面端 `wordList.slice(chapter*20, ...)` 一致，
+ * 所以手机上复习过的词也会落在它在电脑上的同一章里。
+ */
+export async function loadChapterBundle(dictId: MobileDictId): Promise<ChapterBundle> {
+  // 章节覆盖要看「练过的全部词」，不能只用错词表（loadWrongWordRecords 只返回错过的词）
+  const [dictWords, wordRecords, mobileReviews] = await Promise.all([loadMobileDict(dictId), loadAllWordRecords(), loadMobileReviews()])
+
+  const chapters = buildChapterProgress({
+    dictWords,
+    wordRecords,
+    mobileReviews,
+    dict: dictId,
+  })
+
+  return { dictWords, chapters, summary: summarizeChapters(chapters) }
 }

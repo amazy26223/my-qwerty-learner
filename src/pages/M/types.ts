@@ -2,7 +2,7 @@ import type { Word } from '@/typings'
 import type { QueueBreakdown } from '@/utils/mobile'
 
 /** 页面四态：首页 / 统计 / 练习 / 结果 */
-export type MobileScreen = 'home' | 'stats' | 'practice' | 'result'
+export type MobileScreen = 'home' | 'chapters' | 'stats' | 'practice' | 'result'
 
 /** 单题反馈状态：null 表示还没作答 */
 export type AnswerFeedback = 'correct' | 'wrong' | null

@@ -1,3 +1,4 @@
+import ChapterScreen from './components/ChapterScreen'
 import HomeScreen from './components/HomeScreen'
 import PracticeScreen from './components/PracticeScreen'
 import ResultScreen from './components/ResultScreen'
@@ -12,7 +13,9 @@ import {
   MOBILE_ROUND_SIZE,
   MOBILE_ROUND_SIZES,
   computeMobileOverview,
+  getChapterWords,
   getMobileSyncStatus,
+  loadChapterBundle,
   loadCrossDeviceStats,
   loadMobileReviews,
   loadMobileSyncConfig,
@@ -25,6 +28,8 @@ import {
   syncMobileData,
 } from '@/utils/mobile'
 import type {
+  ChapterProgress,
+  ChapterSummary,
   CrossDeviceStatsBundle,
   MobileDictId,
   MobileMode,
@@ -34,7 +39,7 @@ import type {
   QueueBreakdown,
 } from '@/utils/mobile'
 import { useAtom } from 'jotai'
-import { BarChart3, Home } from 'lucide-react'
+import { BarChart3, Home, Layers } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 /**
@@ -91,6 +96,13 @@ export default function MobilePracticePage() {
   const [pools, setPools] = useState<Pools | null>(null)
   const [homeOverview, setHomeOverview] = useState<MobileOverview | null>(null)
 
+  // 章节进度（电脑 + 手机合并）
+  const [chapters, setChapters] = useState<ChapterProgress[] | null>(null)
+  const [chapterSummary, setChapterSummary] = useState<ChapterSummary | null>(null)
+  const [chaptersLoading, setChaptersLoading] = useState(false)
+  const [startingChapter, setStartingChapter] = useState<number | null>(null)
+  const chapterWordsRef = useRef<Record<string, string[]>>({})
+
   useEffect(() => {
     savePrefs({ dictId, mode, roundSize })
   }, [dictId, mode, roundSize])
@@ -118,20 +130,6 @@ export default function MobilePracticePage() {
   // 防止连点「开始/重试」时旧请求后到，把新状态覆盖掉
   const requestRef = useRef(0)
 
-  const refreshPools = useCallback(async () => {
-    try {
-      const [next, allReviews, sessions] = await Promise.all([previewReviewPools(dictId), loadMobileReviews(), loadPracticeSessionsLite()])
-      setPools(next)
-      setHomeOverview(computeMobileOverview(allReviews, sessions))
-    } catch {
-      setPools(null)
-    }
-  }, [dictId])
-
-  useEffect(() => {
-    void refreshPools()
-  }, [refreshPools])
-
   const loadStats = useCallback(async () => {
     setStatsLoading(true)
     try {
@@ -143,6 +141,40 @@ export default function MobilePracticePage() {
       setStatsLoading(false)
     }
   }, [dictId])
+
+  const loadChapters = useCallback(async () => {
+    setChaptersLoading(true)
+    try {
+      const bundle = await loadChapterBundle(dictId)
+      setChapters(bundle.chapters)
+      setChapterSummary(bundle.summary)
+      const map: Record<string, string[]> = {}
+      for (const item of bundle.chapters) {
+        map[String(item.chapter)] = getChapterWords(bundle.dictWords, item.chapter).map((w) => w.name)
+      }
+      chapterWordsRef.current = map
+    } catch {
+      setChapters([])
+      setChapterSummary(null)
+    } finally {
+      setChaptersLoading(false)
+    }
+  }, [dictId])
+
+  const refreshPools = useCallback(async () => {
+    try {
+      const [next, allReviews, sessions] = await Promise.all([previewReviewPools(dictId), loadMobileReviews(), loadPracticeSessionsLite()])
+      setPools(next)
+      setHomeOverview(computeMobileOverview(allReviews, sessions))
+      void loadChapters()
+    } catch {
+      setPools(null)
+    }
+  }, [dictId, loadChapters])
+
+  useEffect(() => {
+    void refreshPools()
+  }, [refreshPools])
 
   const startRound = useCallback(async () => {
     const requestId = requestRef.current + 1
@@ -229,11 +261,27 @@ export default function MobilePracticePage() {
     void refreshPools()
   }, [refreshPools, stop])
 
+  const goChapters = useCallback(() => {
+    stop()
+    setScreen('chapters')
+    void loadChapters()
+  }, [loadChapters, stop])
+
   const goStats = useCallback(() => {
     stop()
     setScreen('stats')
     void loadStats()
   }, [loadStats, stop])
+
+  const startChapterRound = useCallback(
+    (chapter: number) => {
+      const words = chapterWordsRef.current[String(chapter)] ?? []
+      if (words.length === 0) return
+      setStartingChapter(chapter)
+      void startCustomRound(words).finally(() => setStartingChapter(null))
+    },
+    [startCustomRound],
+  )
 
   const handleSaveSyncConfig = useCallback((next: CloudSyncConfig) => {
     saveMobileSyncConfig(next)
@@ -274,7 +322,7 @@ export default function MobilePracticePage() {
   }, [setIsOpenDarkMode])
 
   const dictLabel = MOBILE_DICTS.find((dict) => dict.id === dictId)?.label ?? 'CET-6'
-  const showBottomNav = screen === 'home' || screen === 'stats'
+  const showBottomNav = screen === 'home' || screen === 'chapters' || screen === 'stats'
 
   return (
     <div className="min-h-[100dvh] bg-gray-50 text-gray-900 transition-colors dark:bg-gray-900 dark:text-gray-100">
@@ -306,6 +354,20 @@ export default function MobilePracticePage() {
           onStart={() => {
             void startRound()
           }}
+        />
+      )}
+
+      {screen === 'chapters' && (
+        <ChapterScreen
+          dictLabel={dictLabel}
+          chapters={chapters}
+          summary={chapterSummary}
+          loading={chaptersLoading}
+          startingChapter={startingChapter}
+          onRefresh={() => {
+            void loadChapters()
+          }}
+          onPracticeChapter={startChapterRound}
         />
       )}
 
@@ -362,6 +424,18 @@ export default function MobilePracticePage() {
             >
               <Home className="h-5 w-5" aria-hidden="true" />
               背词
+            </button>
+            <button
+              type="button"
+              onClick={goChapters}
+              aria-current={screen === 'chapters' ? 'page' : undefined}
+              className={[
+                'flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium transition',
+                screen === 'chapters' ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500',
+              ].join(' ')}
+            >
+              <Layers className="h-5 w-5" aria-hidden="true" />
+              章节
             </button>
             <button
               type="button"

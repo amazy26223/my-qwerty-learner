@@ -27,9 +27,18 @@ export { buildChoiceQuestion, buildChunkQuestion, buildRound, buildSpellQuestion
 export type { BuildRoundOptions } from './round'
 export { buildReviewQueue, getSrsIntervalSeconds } from './queue'
 export type { QueueInput, QueueItem } from './queue'
+export { buildChapterProgress, buildWordChapterIndex, getChapterWords, summarizeChapters } from './chapters'
+export type { ChapterProgress, ChapterStatus, ChapterSummary, BuildChapterProgressInput } from './chapters'
 export { accuracyOf, loadMobileProgress, recordAnswerResult, recordRoundFinished, todayKey } from './progress'
 export type { MobileDailyProgress, MobileProgress } from './progress'
-export { buildMistakeProfile, loadMobileReviews, loadPracticeSessionsLite, loadWrongWordRecords, saveMobileReview } from './store'
+export {
+  buildMistakeProfile,
+  loadAllWordRecords,
+  loadMobileReviews,
+  loadPracticeSessionsLite,
+  loadWrongWordRecords,
+  saveMobileReview,
+} from './store'
 export type { MobileReviewInput, WordRecordLite } from './store'
 export {
   computeCombinedRecentDays,
@@ -43,8 +52,8 @@ export {
 export type { CombinedDayActivity, ConfusedLetterStat, MobileOverview, MobilePeriodStats, WeakWordStat } from './stats'
 export { getMobileSyncStatus, loadMobileSyncConfig, saveMobileSyncConfig, syncMobileData } from './sync'
 export type { MobileSyncResult, MobileSyncStatus } from './sync'
-export { loadCrossDeviceStats, prepareCustomWordsRound, prepareReviewRound, previewReviewPools } from './session'
-export type { CrossDeviceStatsBundle, QueueBreakdown, ReviewRound } from './session'
+export { loadChapterBundle, loadCrossDeviceStats, prepareCustomWordsRound, prepareReviewRound, previewReviewPools } from './session'
+export type { ChapterBundle, CrossDeviceStatsBundle, QueueBreakdown, ReviewRound } from './session'
 
 /** 默认每轮词数与可选档位 */
 export const MOBILE_ROUND_SIZE = 12
