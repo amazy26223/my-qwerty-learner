@@ -45,7 +45,7 @@ export function showSyncNotice(message: string, kind: 'error' | 'success' = 'err
   if ((el as HTMLDivElement & { _timer?: number })._timer) {
     window.clearTimeout((el as HTMLDivElement & { _timer?: number })._timer)
   }
-  ;(el as HTMLDivElement & { _timer?: number })._timer = window.setTimeout(() => el?.remove(), autoHideMs)
+  (el as HTMLDivElement & { _timer?: number })._timer = window.setTimeout(() => el?.remove(), autoHideMs)
 }
 
 export function hideSyncNotice() {

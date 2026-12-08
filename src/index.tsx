@@ -2,7 +2,6 @@ import Loading from './components/Loading'
 import './index.css'
 import { ErrorBook } from './pages/ErrorBook'
 import { FriendLinks } from './pages/FriendLinks'
-import MobilePage from './pages/Mobile'
 import TypingPage from './pages/Typing'
 import { isOpenDarkModeAtom } from '@/store'
 import { initCloudSyncOnFocus, initCloudSyncOnStartup } from '@/utils/cloud-sync'
@@ -99,7 +98,8 @@ function Root() {
                 <Route path="/*" element={<Navigate to="/" />} />
               </>
             )}
-            <Route path="/mobile" element={isMobile ? <MobilePage /> : <Navigate to="/" replace />} />
+            {/* 上游的宣传落地页已不再使用，/mobile 统一跳到点按背词页 */}
+            <Route path="/mobile" element={<Navigate to="/m" replace />} />
           </Routes>
         </Suspense>
       </BrowserRouter>

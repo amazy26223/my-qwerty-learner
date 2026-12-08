@@ -77,7 +77,7 @@ export const pronunciationAudioStats = {
   lastError: '',
 }
 if (typeof window !== 'undefined') {
-  ;(window as unknown as Record<string, unknown>).__qwertyAudio = pronunciationAudioStats
+  (window as unknown as Record<string, unknown>).__qwertyAudio = pronunciationAudioStats
 }
 
 function evictLeastRecentlyUsed() {
