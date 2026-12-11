@@ -101,6 +101,8 @@
 | `src/utils/mobile/chapters.ts`                         | **纯函数**跨端章节视图：按词库顺序每 20 词一章（与桌面 `wordList.slice` 一致），把手机复习过的词归回同一章；输出每章电脑/手机练习词数、错词数、覆盖率、估算正确率与状态 |
 | `src/pages/M/components/ChapterScreen.tsx`             | 手机端「章节」Tab：118 章列表（筛选/分页 30 条）、覆盖率进度条、双端统计、当前章高亮、一键「练这章」                                                                    |
 | `src/pages/Records/components/ChapterProgressCard.tsx` | 桌面 `/records` 的章节网格卡片（默认 24 章可展开），悬停显示双端详情与覆盖率                                                                                            |
+| `src/utils/mobile/speak.ts`                            | 手机端发音偏好（`mobileSpeak:v1`：自动发音开关 + 美音/英音），与电脑端「自动发音」对齐；值与口音都做了合法性收敛                                                        |
+| `src/pages/M/hooks/usePronunciation.ts`                | 手机端发音播放器：复用桌面 `generateWordSoundSrc`（美音 type=2 / 英音 type=1，含词形清洗），同 URL 复用 Audio（LRU 6）+ 失败重试                                        |
 | `public/sw.js`                                         | `v2` 缓存策略：导航 network-first，静态资源/词典 stale-while-revalidate，有道发音 cache-first（上限 180 条）                                                            |
 | `public/manifest.json`                                 | 补了 `id/scope/orientation` + `shortcuts`（长按图标直达「手机背词」）                                                                                                   |
 | `index.html`                                           | viewport 加 `viewport-fit=cover`（刘海屏安全区）                                                                                                                        |
@@ -113,7 +115,8 @@
 3. Service Worker **只在生产构建注册**（开发环境会缓存住 vite 模块）；改 `public/sw.js` 时把 `VERSION` 加一位，`activate` 会清旧缓存。
 4. 手机端页面**不要用 `<input>`/`<textarea>`**（同步设置卡片里那几个输入框除外）：会弹键盘，全部点按；按钮 ≥48px、底部留 `safe-area-inset-bottom`。
 5. 验证方式：Node 纯函数断言（含 CET-6 全词库音节拼回 + 陷阱块零碰撞 + 127 条章节断言）+ 本机 Chrome Playwright（`channel: 'chrome'`，390x844 触屏）完整流程，临时脚本不进仓库。
-6. **章节口径（2026-12-07）**：章节 = 词库顺序每 `CHAPTER_LENGTH=20` 词一章（0 基，与桌面章节切换完全一致），所以手机端随机抽的词也能归到它在本词典里的同一章。章节「已覆盖」用**全部** `wordRecords`（`loadAllWordRecords`），错词队列仍用 `loadWrongWordRecords`；`accuracy` 是 `覆盖词数/(覆盖词数+双端错误次数)`，UI 标注为「估算正确率」。桌面 `/records` 的章节卡片跟随当前词典（`currentDictIdAtom`）。
+6. **自动发音（2026-12-11）**：手机端每换一个词自动朗读（默认开），首页「发音」区块可关闭或切美音/英音，配置存 `mobileSpeak:v1`；音频 URL 与电脑端同一个生成器，切题前会预取下一词，播放被浏览器策略拦掉时 220ms 重试一次。Service Worker 对有道音频做 cache-first，听过的词断网也能播。
+7. **章节口径（2026-12-07）**：章节 = 词库顺序每 `CHAPTER_LENGTH=20` 词一章（0 基，与桌面章节切换完全一致），所以手机端随机抽的词也能归到它在本词典里的同一章。章节「已覆盖」用**全部** `wordRecords`（`loadAllWordRecords`），错词队列仍用 `loadWrongWordRecords`；`accuracy` 是 `覆盖词数/(覆盖词数+双端错误次数)`，UI 标注为「估算正确率」。桌面 `/records` 的章节卡片跟随当前词典（`currentDictIdAtom`）。
 
 ## 4. 云同步机制要点（修改前必读，这些坑都踩过）
 

@@ -50,6 +50,15 @@ export {
   summarizeMobileReviews,
 } from './stats'
 export type { CombinedDayActivity, ConfusedLetterStat, MobileOverview, MobilePeriodStats, WeakWordStat } from './stats'
+export {
+  DEFAULT_SPEAK_CONFIG,
+  SPEAK_STORAGE_KEY,
+  SPEAK_TYPE_OPTIONS,
+  loadSpeakConfig,
+  normalizeSpeakConfig,
+  saveSpeakConfig,
+} from './speak'
+export type { MobileSpeakConfig, MobileSpeakType } from './speak'
 export { getMobileSyncStatus, loadMobileSyncConfig, saveMobileSyncConfig, syncMobileData } from './sync'
 export type { MobileSyncResult, MobileSyncStatus } from './sync'
 export { loadChapterBundle, loadCrossDeviceStats, prepareCustomWordsRound, prepareReviewRound, previewReviewPools } from './session'

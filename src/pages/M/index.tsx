@@ -20,11 +20,13 @@ import {
   loadMobileReviews,
   loadMobileSyncConfig,
   loadPracticeSessionsLite,
+  loadSpeakConfig,
   prepareCustomWordsRound,
   prepareReviewRound,
   previewReviewPools,
   recordRoundFinished,
   saveMobileSyncConfig,
+  saveSpeakConfig,
   syncMobileData,
 } from '@/utils/mobile'
 import type {
@@ -35,6 +37,8 @@ import type {
   MobileMode,
   MobileOverview,
   MobileQuestion,
+  MobileSpeakConfig,
+  MobileSpeakType,
   MobileSyncStatus,
   QueueBreakdown,
 } from '@/utils/mobile'
@@ -53,10 +57,15 @@ type Pools = QueueBreakdown & { total: number }
 
 const PREF_KEY = 'mobilePrefs:v1'
 
-type MobilePrefs = { dictId: MobileDictId; mode: MobileMode; roundSize: number }
+type MobilePrefs = { dictId: MobileDictId; mode: MobileMode; roundSize: number; speak: MobileSpeakConfig }
 
 function loadPrefs(): MobilePrefs {
-  const fallback: MobilePrefs = { dictId: 'cet6', mode: 'chunk', roundSize: MOBILE_ROUND_SIZE }
+  const fallback: MobilePrefs = {
+    dictId: 'cet6',
+    mode: 'chunk',
+    roundSize: MOBILE_ROUND_SIZE,
+    speak: loadSpeakConfig(),
+  }
   try {
     const raw = localStorage.getItem(PREF_KEY)
     if (!raw) return fallback
@@ -67,7 +76,7 @@ function loadPrefs(): MobilePrefs {
       typeof parsed.roundSize === 'number' && (MOBILE_ROUND_SIZES as readonly number[]).includes(parsed.roundSize)
         ? parsed.roundSize
         : fallback.roundSize
-    return { dictId, mode, roundSize }
+    return { dictId, mode, roundSize, speak: loadSpeakConfig() }
   } catch {
     return fallback
   }
@@ -89,6 +98,7 @@ export default function MobilePracticePage() {
   const [dictId, setDictId] = useState<MobileDictId>(initialPrefs.current.dictId)
   const [mode, setMode] = useState<MobileMode>(initialPrefs.current.mode)
   const [roundSize, setRoundSize] = useState<number>(initialPrefs.current.roundSize)
+  const [speak, setSpeak] = useState<MobileSpeakConfig>(initialPrefs.current.speak)
   const [questions, setQuestions] = useState<MobileQuestion[]>([])
   const [result, setResult] = useState<RoundResult | null>(null)
   const [loading, setLoading] = useState(false)
@@ -104,8 +114,15 @@ export default function MobilePracticePage() {
   const chapterWordsRef = useRef<Record<string, string[]>>({})
 
   useEffect(() => {
-    savePrefs({ dictId, mode, roundSize })
-  }, [dictId, mode, roundSize])
+    savePrefs({ dictId, mode, roundSize, speak })
+  }, [dictId, mode, roundSize, speak])
+
+  // 首次进入就把发音默认值落盘，后续刷新/换设备时读得到一致配置
+  useEffect(() => {
+    saveSpeakConfig(speak)
+    // 只在挂载时写一次；之后的改动由各交互自己持久化
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // 统计页数据
   const [stats, setStats] = useState<CrossDeviceStatsBundle | null>(null)
@@ -125,7 +142,7 @@ export default function MobilePracticePage() {
   const [syncBusy, setSyncBusy] = useState(false)
   const [syncMessage, setSyncMessage] = useState<string | null>(null)
 
-  const { play, stop } = usePronunciation()
+  const { play, stop } = usePronunciation(speak.type)
 
   // 防止连点「开始/重试」时旧请求后到，把新状态覆盖掉
   const requestRef = useRef(0)
@@ -317,6 +334,19 @@ export default function MobilePracticePage() {
     setError(null)
   }, [])
 
+  const handleToggleAutoSpeak = useCallback(() => {
+    setSpeak((old) => saveSpeakConfig({ ...old, autoSpeak: !old.autoSpeak }))
+  }, [])
+
+  const handleSelectSpeakType = useCallback(
+    (type: MobileSpeakType) => {
+      setSpeak((old) => saveSpeakConfig({ ...old, type }))
+      // 点一下就试听，显式传新口音：此时 state 还没更新，不能依赖闭包里的旧 type
+      play('vocabulary', type)
+    },
+    [play],
+  )
+
   const handleToggleDark = useCallback(() => {
     setIsOpenDarkMode((old) => !old)
   }, [setIsOpenDarkMode])
@@ -336,6 +366,8 @@ export default function MobilePracticePage() {
           roundSizeOptions={MOBILE_ROUND_SIZES}
           pools={pools ?? undefined}
           overview={homeOverview}
+          autoSpeak={speak.autoSpeak}
+          speakType={speak.type}
           darkMode={isOpenDarkMode}
           syncPanel={
             <SyncPanel
@@ -350,6 +382,8 @@ export default function MobilePracticePage() {
           onSelectDict={handleSelectDict}
           onSelectMode={handleSelectMode}
           onSelectRoundSize={setRoundSize}
+          onToggleAutoSpeak={handleToggleAutoSpeak}
+          onSelectSpeakType={handleSelectSpeakType}
           onToggleDark={handleToggleDark}
           onStart={() => {
             void startRound()
@@ -388,7 +422,15 @@ export default function MobilePracticePage() {
       )}
 
       {screen === 'practice' && questions.length > 0 && (
-        <PracticeScreen questions={questions} dictId={dictId} mode={mode} onExit={goHome} onFinish={handleFinish} />
+        <PracticeScreen
+          questions={questions}
+          dictId={dictId}
+          mode={mode}
+          autoSpeak={speak.autoSpeak}
+          speakType={speak.type}
+          onExit={goHome}
+          onFinish={handleFinish}
+        />
       )}
 
       {screen === 'result' && result && (

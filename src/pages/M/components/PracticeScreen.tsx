@@ -5,7 +5,7 @@ import ChunkQuestionView from './ChunkQuestionView'
 import SpellQuestionView from './SpellQuestionView'
 import type { Word } from '@/typings'
 import { recordAnswerResult, saveMobileReview } from '@/utils/mobile'
-import type { MobileDictId, MobileMode, MobileQuestion } from '@/utils/mobile'
+import type { MobileDictId, MobileMode, MobileQuestion, MobileSpeakType } from '@/utils/mobile'
 import { X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -13,6 +13,10 @@ type Props = {
   questions: MobileQuestion[]
   dictId: MobileDictId
   mode: MobileMode
+  /** 每换一个词自动读一遍（与电脑端「自动发音」一致） */
+  autoSpeak: boolean
+  /** 美音 / 英音 */
+  speakType: MobileSpeakType
   onExit: () => void
   onFinish: (result: RoundResult) => void
 }
@@ -23,7 +27,7 @@ const WRONG_DELAY_MS = 1200
 
 type WrongPair = { expected: string; actual: string }
 
-export default function PracticeScreen({ questions, dictId, mode, onExit, onFinish }: Props) {
+export default function PracticeScreen({ questions, dictId, mode, autoSpeak, speakType, onExit, onFinish }: Props) {
   const [index, setIndex] = useState(0)
   const [feedback, setFeedback] = useState<AnswerFeedback>(null)
   const [streak, setStreak] = useState(0)
@@ -36,7 +40,7 @@ export default function PracticeScreen({ questions, dictId, mode, onExit, onFini
   const streakRef = useRef(0)
   const questionStartedAtRef = useRef(Date.now())
 
-  const { play, stop } = usePronunciation()
+  const { play, stop, prefetch } = usePronunciation(speakType)
 
   const total = questions.length
   const question = questions[index]
@@ -47,6 +51,26 @@ export default function PracticeScreen({ questions, dictId, mode, onExit, onFini
   useEffect(() => {
     stop()
   }, [index, stop])
+
+  /** 预取下一题的发音，换题时自动播放不用等下载 */
+  useEffect(() => {
+    prefetch(questions[index + 1]?.word.name)
+  }, [index, prefetch, questions])
+
+  /**
+   * 自动发音（与电脑端一致）：每换一个词，「看到题目」后自动读一遍。
+   * 用 index + 词名做去重键，避免 React 重渲染时重复播放。
+   */
+  const lastAutoPlayedRef = useRef('')
+  useEffect(() => {
+    if (!autoSpeak || !question) return
+    const key = `${index}|${question.word.name}`
+    if (lastAutoPlayedRef.current === key) return
+    lastAutoPlayedRef.current = key
+
+    const timer = window.setTimeout(() => play(question.word.name), 180)
+    return () => window.clearTimeout(timer)
+  }, [autoSpeak, index, play, question])
 
   const handleAnswer = useCallback(
     (correct: boolean, word: Word, wrongLetters?: WrongPair[]) => {

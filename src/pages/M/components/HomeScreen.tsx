@@ -1,7 +1,7 @@
 import { MODE_OPTIONS } from '../constants'
-import { MOBILE_DICTS, accuracyOf, loadMobileProgress } from '@/utils/mobile'
-import type { MobileDictId, MobileMode, MobileOverview, MobileProgress, QueueBreakdown } from '@/utils/mobile'
-import { BookOpenCheck, Check, ChevronRight, Moon, Sun } from 'lucide-react'
+import { MOBILE_DICTS, SPEAK_TYPE_OPTIONS, accuracyOf, loadMobileProgress } from '@/utils/mobile'
+import type { MobileDictId, MobileMode, MobileOverview, MobileProgress, MobileSpeakType, QueueBreakdown } from '@/utils/mobile'
+import { BookOpenCheck, Check, ChevronRight, Moon, Sun, Volume2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -17,6 +17,10 @@ type Props = {
   pools?: QueueBreakdown & { total: number }
   /** IndexedDB + 桌面会话汇总的跨端统计（同步后立即生效） */
   overview?: MobileOverview | null
+  /** 每换一个词自动发音 */
+  autoSpeak: boolean
+  /** 美音 / 英音 */
+  speakType: MobileSpeakType
   /** 深色模式当前值 */
   darkMode: boolean
   /** 数据同步卡片（由页面注入，保持本组件纯展示） */
@@ -24,6 +28,8 @@ type Props = {
   onSelectDict: (id: MobileDictId) => void
   onSelectMode: (mode: MobileMode) => void
   onSelectRoundSize: (size: number) => void
+  onToggleAutoSpeak: () => void
+  onSelectSpeakType: (type: MobileSpeakType) => void
   onToggleDark: () => void
   onStart: () => void
 }
@@ -38,11 +44,15 @@ export default function HomeScreen({
   roundSizeOptions,
   pools,
   overview,
+  autoSpeak,
+  speakType,
   darkMode,
   syncPanel,
   onSelectDict,
   onSelectMode,
   onSelectRoundSize,
+  onToggleAutoSpeak,
+  onSelectSpeakType,
   onToggleDark,
   onStart,
 }: Props) {
@@ -227,6 +237,73 @@ export default function HomeScreen({
                 ].join(' ')}
               >
                 {size} 词
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      <section className="mt-6" aria-labelledby="mobile-speak-title">
+        <h2 id="mobile-speak-title" className="text-sm font-semibold text-gray-500 dark:text-gray-400">
+          发音
+        </h2>
+
+        <button
+          type="button"
+          onClick={onToggleAutoSpeak}
+          disabled={loading}
+          aria-pressed={autoSpeak}
+          className="mt-2.5 flex min-h-[56px] w-full items-center gap-3 rounded-2xl border-2 border-gray-200 bg-white px-4 text-left transition active:border-indigo-300 disabled:opacity-60 dark:border-gray-700 dark:bg-gray-800"
+        >
+          <span
+            className={[
+              'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+              autoSpeak ? 'bg-indigo-600 text-white dark:bg-indigo-500' : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300',
+            ].join(' ')}
+          >
+            <Volume2 className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-semibold text-gray-900 dark:text-gray-50">自动发音</span>
+            <span className="mt-0.5 block text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+              每换一个词自动读一遍，和电脑版一致
+            </span>
+          </span>
+          <span
+            aria-hidden="true"
+            className={[
+              'relative h-7 w-12 shrink-0 rounded-full transition-colors',
+              autoSpeak ? 'bg-indigo-600 dark:bg-indigo-500' : 'bg-gray-300 dark:bg-gray-600',
+            ].join(' ')}
+          >
+            <span
+              className={[
+                'absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all',
+                autoSpeak ? 'left-[1.4rem]' : 'left-0.5',
+              ].join(' ')}
+            />
+          </span>
+        </button>
+
+        <div className="mt-2.5 flex gap-2" role="group" aria-label="发音口音">
+          {SPEAK_TYPE_OPTIONS.map((option) => {
+            const active = option.id === speakType
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => onSelectSpeakType(option.id)}
+                disabled={loading}
+                aria-pressed={active}
+                className={[
+                  'min-h-[48px] flex-1 rounded-xl border-2 text-sm font-semibold transition disabled:opacity-60',
+                  active
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-500 dark:bg-indigo-500/20 dark:text-indigo-300'
+                    : 'border-gray-200 bg-white text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300',
+                ].join(' ')}
+              >
+                {option.label}
+                {active && <span className="ml-1 text-[10px] font-normal opacity-70">试听</span>}
               </button>
             )
           })}
