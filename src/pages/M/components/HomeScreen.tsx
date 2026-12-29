@@ -142,7 +142,7 @@ export default function HomeScreen({
                 disabled={loading}
                 aria-pressed={active}
                 className={[
-                  'min-h-[48px] flex-1 rounded-full border-2 px-4 text-sm font-semibold transition disabled:opacity-60',
+                  'min-h-[48px] flex-1 rounded-full border-2 px-2 text-xs font-semibold transition disabled:opacity-60 sm:px-4 sm:text-sm',
                   active
                     ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm shadow-indigo-600/30 dark:border-indigo-500 dark:bg-indigo-500'
                     : 'border-gray-200 bg-white text-gray-700 active:border-indigo-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200',

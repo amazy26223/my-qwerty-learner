@@ -26,7 +26,7 @@ export interface IMobileReview {
 }
 
 /** 手机端可选的词典 */
-export type MobileDictId = 'cet4' | 'cet6'
+export type MobileDictId = 'cet6_plus_cet4core' | 'cet6' | 'cet4'
 
 /** 题目来源元信息（展示「错词 · 错 5 次」「到期复习」「新词」徽章用） */
 export type QuestionMeta = {

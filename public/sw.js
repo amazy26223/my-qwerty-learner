@@ -12,7 +12,7 @@
  *
  * 改动这个文件时把 VERSION 加一位，activate 里会清掉旧缓存。
  */
-const VERSION = 'v2'
+const VERSION = 'v3'
 const SHELL_CACHE = `qwerty-shell-${VERSION}`
 const RUNTIME_CACHE = `qwerty-runtime-${VERSION}`
 const AUDIO_CACHE = `qwerty-audio-${VERSION}`

@@ -6,8 +6,8 @@ import SessionList from './components/SessionList'
 import Layout from '@/components/Layout'
 import { currentDictIdAtom } from '@/store'
 import { db } from '@/utils/db'
-import { computeMobileOverview, loadChapterBundle } from '@/utils/mobile'
-import type { ChapterProgress, ChapterSummary, IMobileReview, MobileDictId } from '@/utils/mobile'
+import { MOBILE_DICTS, computeMobileOverview, getMobileDictMeta, loadChapterBundle } from '@/utils/mobile'
+import type { ChapterProgress, ChapterSummary, IMobileReview } from '@/utils/mobile'
 import type { IPracticeSession } from '@/utils/practice'
 import { computePracticeOverview, ensurePracticeSessionHistory, getRecentDayStats, groupSessionsByDay } from '@/utils/practice'
 import * as ScrollArea from '@radix-ui/react-scroll-area'
@@ -90,7 +90,7 @@ const Records = () => {
   const mobileOverview = useMemo(() => computeMobileOverview(mobileReviews ?? [], sessions ?? []), [mobileReviews, sessions])
 
   // 章节进度：按词典顺序每 20 词一章，把手机复习过的词归回它在电脑上的章节
-  const mobileDictId: MobileDictId = currentDictId === 'cet4' ? 'cet4' : 'cet6'
+  const mobileDictId = MOBILE_DICTS.find((dict) => dict.id === currentDictId)?.id ?? MOBILE_DICTS[0].id
   const [chapters, setChapters] = useState<ChapterProgress[]>([])
   const [chapterSummary, setChapterSummary] = useState<ChapterSummary | null>(null)
   useEffect(() => {
@@ -150,7 +150,7 @@ const Records = () => {
             {/* 章节表始终展示：即使还没有任何练习记录，也能看到这本词典一共多少章 */}
             {chapters.length > 0 && (
               <div className="mt-4">
-                <ChapterProgressCard dictLabel={mobileDictId.toUpperCase()} chapters={chapters} summary={chapterSummary} />
+                <ChapterProgressCard dictLabel={getMobileDictMeta(mobileDictId).label} chapters={chapters} summary={chapterSummary} />
               </div>
             )}
           </ScrollArea.Viewport>

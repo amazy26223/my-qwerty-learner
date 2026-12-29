@@ -26,6 +26,17 @@ const chinaExam: DictionaryResource[] = [
     languageCategory: 'en',
   },
   {
+    id: 'cet6_plus_cet4core',
+    name: 'CET-6 + 四级核心',
+    description: '六级全量原序（2345 词）+ 四级核心去重追加（1575 词），共 3920 词',
+    category: '中国考试',
+    tags: ['大学英语'],
+    url: '/dicts/CET6_plus_CET4Core.json',
+    length: 3920,
+    language: 'en',
+    languageCategory: 'en',
+  },
+  {
     id: 'xinghuoqiaoji_4',
     name: '四级巧记速记',
     description: '四级巧记速记',

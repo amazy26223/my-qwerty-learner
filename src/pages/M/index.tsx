@@ -70,7 +70,7 @@ function loadPrefs(): MobilePrefs {
     const raw = localStorage.getItem(PREF_KEY)
     if (!raw) return fallback
     const parsed = JSON.parse(raw) as Partial<MobilePrefs>
-    const dictId: MobileDictId = parsed.dictId === 'cet4' || parsed.dictId === 'cet6' ? parsed.dictId : fallback.dictId
+    const dictId = MOBILE_DICTS.find((dict) => dict.id === parsed.dictId)?.id ?? fallback.dictId
     const mode: MobileMode = parsed.mode === 'chunk' || parsed.mode === 'spell' || parsed.mode === 'choice' ? parsed.mode : fallback.mode
     const roundSize =
       typeof parsed.roundSize === 'number' && (MOBILE_ROUND_SIZES as readonly number[]).includes(parsed.roundSize)
@@ -351,7 +351,7 @@ export default function MobilePracticePage() {
     setIsOpenDarkMode((old) => !old)
   }, [setIsOpenDarkMode])
 
-  const dictLabel = MOBILE_DICTS.find((dict) => dict.id === dictId)?.label ?? 'CET-6'
+  const dictLabel = MOBILE_DICTS.find((dict) => dict.id === dictId)?.label ?? MOBILE_DICTS[0].label
   const showBottomNav = screen === 'home' || screen === 'chapters' || screen === 'stats'
 
   return (

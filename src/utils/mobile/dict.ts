@@ -11,6 +11,7 @@ import { wordListFetcher } from '@/utils/wordListFetcher'
  */
 
 export const MOBILE_DICTS: { id: MobileDictId; label: string; file: string }[] = [
+  { id: 'cet6_plus_cet4core', label: '六级+四级核心', file: '/dicts/CET6_plus_CET4Core.json' },
   { id: 'cet6', label: 'CET-6', file: '/dicts/CET6_T.json' },
   { id: 'cet4', label: 'CET-4', file: '/dicts/CET4_T.json' },
 ]
