@@ -10,32 +10,48 @@
  *   - 有道词典发音（dict.youdao.com/dictvoice）：cache-first（支持 opaque 响应，上限 180 条），听过的词断网也能播
  *   - 其它跨域请求（GitHub Contents API 等）：一律不拦，避免把鉴权请求写进缓存
  *
- * 改动这个文件时把 VERSION 加一位，activate 里会清掉旧缓存。
+ * 构建会将离线资源清单和发行标识写入此 Worker。
  */
-const VERSION = 'v3'
-const SHELL_CACHE = `qwerty-shell-${VERSION}`
-const RUNTIME_CACHE = `qwerty-runtime-${VERSION}`
-const AUDIO_CACHE = `qwerty-audio-${VERSION}`
+const VERSION = 'v4'
+const RELEASE = /* build-release */ null
+const PRECACHE = /* build-precache */ []
+const scope = self.registration.scope
+const CACHE_PREFIX = `qwerty:${new URL(scope).pathname}:`
+const SHELL_CACHE = `${CACHE_PREFIX}shell-${VERSION}-${RELEASE}`
+const RUNTIME_CACHE = `${CACHE_PREFIX}runtime-${VERSION}`
+const AUDIO_CACHE = `${CACHE_PREFIX}audio-${VERSION}`
 const MAX_AUDIO_ENTRIES = 180
 
-const scope = self.registration.scope
-const SHELL_URLS = [
-  scope,
-  `${scope}index.html`,
-  `${scope}manifest.json`,
-  `${scope}favicon.ico`,
-  `${scope}android-chrome-192x192.png`,
-  `${scope}android-chrome-512x512.png`,
-]
+const SHELL_URLS = new Set(PRECACHE.map(([name]) => new URL(name, scope).href))
+
+async function installShell() {
+  if (!RELEASE || !SHELL_URLS.has(`${scope}index.html`)) throw new Error('Offline shell manifest is missing')
+  const cache = await caches.open(SHELL_CACHE)
+  try {
+    for (let offset = 0; offset < PRECACHE.length; offset += 6) {
+      // Verify the bytes, including anything a CDN might return as a successful
+      // fallback page, before committing the batch to this release's cache.
+      const batch = await Promise.all(PRECACHE.slice(offset, offset + 6).map(async ([name, expected]) => {
+        const url = new URL(name, scope).href
+        const response = await fetch(url, { cache: 'reload', redirect: 'error' })
+        if (response.status !== 200) throw new Error(`Offline resource unavailable: ${name}`)
+        const bytes = await response.clone().arrayBuffer()
+        const digest = await crypto.subtle.digest('SHA-256', bytes)
+        const actual = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+        if (actual !== expected) throw new Error(`Offline resource changed: ${name}`)
+        return [url, response]
+      }))
+      for (const [url, response] of batch) await cache.put(url, response)
+    }
+  } catch (error) {
+    await caches.delete(SHELL_CACHE)
+    throw error
+  }
+  await self.skipWaiting()
+}
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL_URLS))
-      .catch(() => undefined)
-      .then(() => self.skipWaiting()),
-  )
+  event.waitUntil(installShell())
 })
 
 self.addEventListener('activate', (event) => {
@@ -43,8 +59,18 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => !activeCaches.has(key)).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && !activeCaches.has(key)).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
+  )
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data?.migrationProtocol !== 'cet6-migration-v1' || !event.ports[0] || !event.source?.id) return
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      const appClients = clients.filter((client) => new URL(client.url).origin === self.location.origin)
+      event.ports[0].postMessage(appClients.length === 1 && appClients[0].id === event.source.id)
+    }),
   )
 })
 
@@ -64,7 +90,23 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return
 
   if (request.mode === 'navigate') {
+    if (url.href.startsWith(`${scope}m/`) && url.pathname.endsWith('/m/')) {
+      // The cached entry points to relative assets under the deployment root.
+      url.pathname = url.pathname.slice(0, -1)
+      event.respondWith(Response.redirect(url.href, 302))
+      return
+    }
+    if (url.searchParams.get('cet6Migration') === '1') {
+      event.respondWith(fetch(request, { cache: 'no-store' }))
+      return
+    }
     event.respondWith(networkFirst(request))
+    return
+  }
+
+  url.search = ''
+  if (SHELL_URLS.has(url.href)) {
+    event.respondWith(caches.open(SHELL_CACHE).then(async (cache) => (await cache.match(url.href)) || fetch(request)))
     return
   }
 
@@ -75,13 +117,8 @@ self.addEventListener('fetch', (event) => {
 
 async function networkFirst(request) {
   try {
-    const response = await fetch(request)
-    if (response && response.ok) {
-      const cache = await caches.open(SHELL_CACHE)
-      // 统一用固定 key 存壳，避免 ?v=xxx 这类查询串把缓存撑成几十份
-      cache.put(`${scope}index.html`, response.clone())
-    }
-    return response
+    // Never replace the verified release shell with HTML from a later deploy.
+    return await fetch(request)
   } catch (error) {
     const cache = await caches.open(SHELL_CACHE)
     const cached = (await cache.match(request)) || (await cache.match(`${scope}index.html`)) || (await cache.match(scope))

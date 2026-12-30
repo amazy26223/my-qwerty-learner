@@ -1,9 +1,10 @@
-import type { CloudBackupPayload, CloudSyncConfig, CloudSyncState, SyncDirection, SyncResult } from './types'
-import { isSyncConfigUsable, loadCloudSyncConfig, loadCloudSyncState, markLocalDirty, saveCloudSyncState } from './storage'
 import { applyPayloadToBrowser, decodePayload, encodePayload, getDeviceTag, hashSnapshot, snapshotLocalData } from './engine'
 import { mergeConfigMaps, mergeDexieExports, stableHash } from './merge'
 import { showSyncNotice } from './notice'
+import { isSyncConfigUsable, loadCloudSyncConfig, loadCloudSyncState, markLocalDirty, saveCloudSyncState } from './storage'
+import type { CloudBackupPayload, CloudSyncConfig, CloudSyncState, SyncDirection, SyncResult } from './types'
 import type { DexieExportJSON } from './types'
+import { MIGRATION_PROTOCOL, SYNC_LOCK_KEY, assertOrdinarySync, migrationPaused } from '@/utils/cet6-migration/gate'
 
 export { DEFAULT_CLOUD_SYNC_CONFIG, loadCloudSyncConfig, saveCloudSyncConfig, isSyncConfigUsable, getCloudSyncStateLastSyncedAt, markLocalDirty } from './storage'
 export type { CloudSyncConfig, CloudSyncState, SyncDirection, SyncResult, SyncOutcome, CloudBackupPayload } from './types'
@@ -41,6 +42,7 @@ function buildMergedPayload(
 }
 
 async function doSync(direction: SyncDirection): Promise<SyncResult> {
+  if (migrationPaused()) return { outcome: 'error', message: '迁移模式已暂停普通同步' }
   const config = loadCloudSyncConfig()
   if (!isSyncConfigUsable(config)) {
     return { outcome: 'no-config', message: '请先填写并保存 GitHub 同步配置' }
@@ -64,6 +66,7 @@ async function doSync(direction: SyncDirection): Promise<SyncResult> {
     if (!remote) return { outcome: 'no-remote', message: '云端还没有备份文件，请先点「立即上传」' }
     const payload = await decodePayload(remote.content)
     await applyPayloadToBrowser(payload)
+    assertOrdinarySync()
     saveCloudSyncState({
       lastSyncedAt: Date.now(),
       lastSyncedHash: hashSnapshot(payload),
@@ -105,6 +108,7 @@ async function doSync(direction: SyncDirection): Promise<SyncResult> {
     // 直接覆盖会把这些记录抹掉。合并是幂等的, 本地为空时结果与直接拉取等价。
     const merged = buildMergedPayload(local.payload, remotePayload, state)
     await applyPayloadToBrowser(merged)
+    assertOrdinarySync()
 
     const localHadExtra = hashDatabase(merged) !== hashDatabase(remotePayload)
     if (localHadExtra) {
@@ -152,6 +156,7 @@ async function doSync(direction: SyncDirection): Promise<SyncResult> {
   // 双端都有变化: 记录级合并, 保证两边的数据都不丢
   const merged = buildMergedPayload(local.payload, remotePayload, state)
   await applyPayloadToBrowser(merged)
+  assertOrdinarySync()
   const bytes = await uploadPayload(config, merged)
   saveCloudSyncState({
     lastSyncedAt: Date.now(),
@@ -165,7 +170,6 @@ async function doSync(direction: SyncDirection): Promise<SyncResult> {
 
 let inFlight: Promise<SyncResult> | null = null
 
-const SYNC_LOCK_KEY = 'cloudSyncLock'
 const SYNC_LOCK_TTL = 15 * 1000
 
 /**
@@ -202,7 +206,7 @@ let networkFailureStreak = 0
 
 /** 网络类失败(连不上/超时)自动再试, 成功则清零; 连续失败 2 次才打扰用户 */
 function scheduleNetworkRetry(direction: SyncDirection) {
-  if (networkRetryTimer) return
+  if (networkRetryTimer || migrationPaused()) return
   networkRetryTimer = window.setTimeout(() => {
     networkRetryTimer = undefined
     syncNow(direction).catch(() => undefined)
@@ -211,6 +215,7 @@ function scheduleNetworkRetry(direction: SyncDirection) {
 
 /** 执行一次同步; 同一页面并发调用共享同一个 Promise, 跨标签页用锁串行化 */
 export function syncNow(direction: SyncDirection): Promise<SyncResult> {
+  if (migrationPaused()) return Promise.resolve({ outcome: 'error', message: '迁移模式已暂停普通同步' })
   if (inFlight) return inFlight
   inFlight = (async (): Promise<SyncResult> => {
     if (!acquireSyncLock()) {
@@ -221,7 +226,10 @@ export function syncNow(direction: SyncDirection): Promise<SyncResult> {
       }
     }
     try {
-      return await doSync(direction)
+      if (!navigator.locks) return await doSync(direction)
+      return await navigator.locks.request(MIGRATION_PROTOCOL, { ifAvailable: true }, (lock) =>
+        lock ? doSync(direction) : { outcome: 'up-to-date', message: '另一处正在同步，本次已跳过' },
+      )
     } finally {
       releaseSyncLock()
     }
@@ -255,11 +263,12 @@ export function syncNow(direction: SyncDirection): Promise<SyncResult> {
 
 /** 应用启动时调用: 若开启「启动时自动同步」, 后台执行一次智能同步, 拉取/合并成功后自动刷新页面 */
 export function initCloudSyncOnStartup() {
+  if (migrationPaused()) return
   const config = loadCloudSyncConfig()
   if (!config.enabled || !config.autoDownload) return
   syncNow('auto')
     .then((result) => {
-      if (result.outcome === 'pulled' || result.outcome === 'merged') {
+      if (!migrationPaused() && (result.outcome === 'pulled' || result.outcome === 'merged')) {
         // 同步在页面加载后才完成, 刷新一次让 jotai 配置原子重新读取 localStorage
         window.location.reload()
       } else if (result.outcome !== 'up-to-date' && result.outcome !== 'pushed') {
@@ -283,14 +292,14 @@ let lastUserKeyAt = 0
  * 看起来就像"没同步"。这里在切回页面时静默检查一次, 有更新则等用户停手后再刷新。
  */
 export function initCloudSyncOnFocus() {
-  if (focusListenersReady) return
+  if (focusListenersReady || migrationPaused()) return
   focusListenersReady = true
 
   window.addEventListener('keydown', () => { lastUserKeyAt = Date.now() }, { passive: true, capture: true })
 
   let lastFocusSyncAt = 0
   const syncOnReturn = () => {
-    if (document.visibilityState === 'hidden') return
+    if (document.visibilityState === 'hidden' || migrationPaused()) return
     const config = loadCloudSyncConfig()
     if (!config.enabled || !config.autoDownload) return
     // 60 秒内不重复检查, 避免频繁切换窗口造成请求过多
@@ -299,10 +308,12 @@ export function initCloudSyncOnFocus() {
 
     syncNow('auto')
       .then((result) => {
-        if (result.outcome === 'pulled' || result.outcome === 'merged') {
+        if (!migrationPaused() && (result.outcome === 'pulled' || result.outcome === 'merged')) {
           // 用户可能正在打字, 等其停顿后再刷新, 避免打断当前练习
           const idleWait = Math.max(0, 4000 - (Date.now() - lastUserKeyAt))
-          window.setTimeout(() => window.location.reload(), 800 + idleWait)
+          window.setTimeout(() => {
+            if (!migrationPaused()) window.location.reload()
+          }, 800 + idleWait)
         }
       })
       .catch(() => undefined)
@@ -334,6 +345,7 @@ function ensureFlushListeners() {
 
 /** 每次完成章节练习后调用: 延迟触发一次自动同步 (期间继续练习会自动顺延) */
 export function scheduleAutoUpload() {
+  if (migrationPaused()) return
   const config = loadCloudSyncConfig()
   if (!config.enabled || !config.autoUpload) return
   markLocalDirty()
@@ -407,6 +419,7 @@ async function fetchWithRetry(url: string, init: RequestInit, attempts = 3, time
   let lastError: unknown
   let lastServerStatus = 0
   for (let attempt = 0; attempt < attempts; attempt++) {
+    if (migrationPaused()) throw new Error('迁移模式已暂停普通同步')
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), timeoutMs)
     try {
@@ -451,9 +464,11 @@ async function ghGetFile(config: CloudSyncConfig): Promise<{ sha: string; conten
     cache: 'no-store',
     headers: ghHeaders(config),
   })
+  assertOrdinarySync()
   if (res.status === 404) return null
   if (!res.ok) throw githubError(res.status, await res.text())
   const json = await res.json()
+  assertOrdinarySync()
   if (typeof json.content !== 'string' || json.encoding !== 'base64') {
     throw new Error('GitHub 返回的文件内容格式异常')
   }
@@ -471,6 +486,7 @@ async function ghPutFile(config: CloudSyncConfig, base64: string, sha: string | 
     headers: ghHeaders(config),
     body: JSON.stringify(body),
   })
+  assertOrdinarySync()
   if (!res.ok) throw githubError(res.status, await res.text())
 }
 

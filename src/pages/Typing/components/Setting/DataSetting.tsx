@@ -1,4 +1,5 @@
 import styles from './index.module.css'
+import { migrationPaused, migrationUrl } from '@/utils/cet6-migration/gate'
 import type { CloudSyncConfig, SyncDirection, SyncResult } from '@/utils/cloud-sync'
 import { syncNow } from '@/utils/cloud-sync'
 import { DEFAULT_CLOUD_SYNC_CONFIG, getCloudSyncStateLastSyncedAt, loadCloudSyncConfig, saveCloudSyncConfig } from '@/utils/cloud-sync'
@@ -70,6 +71,7 @@ export default function DataSetting() {
 
   const onClickSync = useCallback(
     async (direction: SyncDirection) => {
+      if (migrationPaused()) return
       saveCloudSyncConfig(cloudConfig)
       setCloudSaveMessage('配置已保存到本浏览器')
       setIsSyncing(true)
@@ -243,6 +245,9 @@ export default function DataSetting() {
             >
               导出数据
             </button>
+            <a href={migrationUrl()} className="ml-4 mt-3 block text-sm text-indigo-600">
+              六级存档迁移
+            </a>
           </div>
           <div className={styles.section}>
             <span className={styles.sectionLabel}>数据导入</span>

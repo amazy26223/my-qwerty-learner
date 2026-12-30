@@ -1,20 +1,28 @@
-import { db } from '@/utils/db'
-import type { CloudBackupPayload, CloudSyncState, DexieExportJSON } from './types'
-import { CLOUD_SYNC_CONFIG_KEY, CLOUD_SYNC_STATE_KEY, DEVICE_TAG_KEY, markLocalDirty } from './storage'
 import { stableHash } from './merge'
+import { CLOUD_SYNC_CONFIG_KEY, CLOUD_SYNC_STATE_KEY, DEVICE_TAG_KEY, markLocalDirty } from './storage'
+import type { CloudBackupPayload, CloudSyncState, DexieExportJSON } from './types'
+import { CANCELLED_PAUSE_PREFIX, JOURNAL_KEY, PAUSE_KEY, SYNC_LOCK_KEY, assertOrdinarySync } from '@/utils/cet6-migration/gate'
+import { db } from '@/utils/db'
 
 /**
  * 快照引擎: 负责本地数据的采集、编码与应用
  * (Dexie 全库导出/导入 + localStorage 配置快照 + gzip/base64 编解码)
  */
 
-const SKIPPED_LOCAL_STORAGE_KEYS = new Set([CLOUD_SYNC_CONFIG_KEY, CLOUD_SYNC_STATE_KEY, DEVICE_TAG_KEY])
+const SKIPPED_LOCAL_STORAGE_KEYS = new Set([
+  CLOUD_SYNC_CONFIG_KEY,
+  CLOUD_SYNC_STATE_KEY,
+  DEVICE_TAG_KEY,
+  PAUSE_KEY,
+  JOURNAL_KEY,
+  SYNC_LOCK_KEY,
+])
 
 export function collectLocalStorage(): Record<string, string> {
   const result: Record<string, string> = {}
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i)
-    if (!key || SKIPPED_LOCAL_STORAGE_KEYS.has(key)) continue
+    if (!key || SKIPPED_LOCAL_STORAGE_KEYS.has(key) || key.startsWith(CANCELLED_PAUSE_PREFIX)) continue
     const value = localStorage.getItem(key)
     if (value !== null) result[key] = value
   }
@@ -45,9 +53,11 @@ export function hashSnapshot(payload: CloudBackupPayload): string {
 }
 
 export async function snapshotLocalData(): Promise<LocalSnapshot> {
+  assertOrdinarySync()
   await import('dexie-export-import')
   const blob = await db.export()
   const database = JSON.parse(await blob.text()) as DexieExportJSON
+  assertOrdinarySync()
   const payload: CloudBackupPayload = {
     format: 'qwerty-learner-cloud-backup',
     version: 1,
@@ -60,8 +70,10 @@ export async function snapshotLocalData(): Promise<LocalSnapshot> {
 }
 
 export async function applyPayloadToBrowser(payload: CloudBackupPayload) {
+  await import('dexie-export-import')
+  assertOrdinarySync()
   for (const [key, value] of Object.entries(payload.config)) {
-    if (SKIPPED_LOCAL_STORAGE_KEYS.has(key)) continue
+    if (SKIPPED_LOCAL_STORAGE_KEYS.has(key) || key.startsWith(CANCELLED_PAUSE_PREFIX)) continue
     try {
       localStorage.setItem(key, value)
     } catch (error) {
@@ -70,7 +82,6 @@ export async function applyPayloadToBrowser(payload: CloudBackupPayload) {
     }
   }
 
-  await import('dexie-export-import')
   const blob = new Blob([JSON.stringify(payload.database)])
   await db.import(blob, {
     acceptVersionDiff: true,

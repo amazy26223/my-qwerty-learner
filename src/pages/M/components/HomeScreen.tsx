@@ -1,4 +1,5 @@
 import { MODE_OPTIONS } from '../constants'
+import { migrationUrl } from '@/utils/cet6-migration/gate'
 import { MOBILE_DICTS, SPEAK_TYPE_OPTIONS, accuracyOf, loadMobileProgress } from '@/utils/mobile'
 import type { MobileDictId, MobileMode, MobileOverview, MobileProgress, MobileSpeakType, QueueBreakdown } from '@/utils/mobile'
 import { BookOpenCheck, Check, ChevronRight, Moon, Sun, Volume2 } from 'lucide-react'
@@ -341,6 +342,9 @@ export default function HomeScreen({
           电脑版
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </Link>
+        <a href={migrationUrl()} className="flex min-h-[48px] items-center justify-center text-sm text-gray-500 dark:text-gray-400">
+          迁移检查 / 仅下载
+        </a>
       </div>
     </div>
   )
